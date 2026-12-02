@@ -39,10 +39,17 @@ class IndexInfo
 
     public const TABLE_NAME_TERMS_DOCUMENTS = 'terms_documents';
 
+    public const TABLE_NAME_DOCUMENTS_MIGRATION = 'documents_migration';
+
     /**
      * @var array<string, mixed>|null
      */
     private array|null $documentSchema = null;
+
+    /**
+     * @var array<string, int>|null
+     */
+    private array|null $termAttributeIds = null;
 
     private string|null $indexUid = null;
 
@@ -80,8 +87,17 @@ class IndexInfo
 
         $this->updateDocumentSchema($documentSchema);
 
+        $termAttributes = $this->engine->getConfiguration()->getSearchableAttributes();
+        if (['*'] === $termAttributes) {
+            $termAttributes = [];
+        }
+
+        sort($termAttributes, SORT_STRING);
+
+        $termAttributes = array_values(array_unique($termAttributes));
+
         $this->engine->getIndexer()->recordChange(
-            function (): void {
+            function () use ($termAttributes): void {
                 $this->engine->getBulkUpserterFactory()
                     ->create(BulkUpsertConfig::create(
                         self::TABLE_NAME_INDEX_INFO,
@@ -90,6 +106,7 @@ class IndexInfo
                             ['engineVersion', Engine::VERSION],
                             ['configHash', $this->engine->getConfiguration()->getIndexHash()],
                             ['dependencyHash', $this->engine->getDependencyHash()],
+                            ['termAttributes', Util::encodeJson($termAttributes)],
                         ],
                         ['key'],
                         ConflictMode::Update,
@@ -108,6 +125,7 @@ class IndexInfo
                     ],
                 );
 
+                $this->termAttributeIds = array_flip($termAttributes);
                 $this->needsSetup = false;
             },
         );
@@ -391,6 +409,27 @@ class IndexInfo
         return array_flip(array_intersect_key(array_flip($this->engine->getConfiguration()->getSortableAttributes()), $this->getDocumentSchema()));
     }
 
+    /**
+     * @return array<string, int>
+     */
+    public function getTermAttributeIds(): array
+    {
+        if (null === $this->termAttributeIds) {
+            $attributes = $this->engine->getConnection()
+                ->createQueryBuilder()
+                ->select('value')
+                ->from(self::TABLE_NAME_INDEX_INFO)
+                ->where("key = 'termAttributes'")
+                ->fetchOne()
+            ;
+
+            // Indexes written before the storage change still contain attribute names.
+            $this->termAttributeIds = false === $attributes ? [] : array_flip(Util::decodeJson($attributes));
+        }
+
+        return $this->termAttributeIds;
+    }
+
     public function getTermsDocumentsSearchIndexName(): string
     {
         if (null === $this->termsDocumentsSearchIndexName) {
@@ -443,6 +482,7 @@ class IndexInfo
     public function reset(): void
     {
         $this->documentSchema = null;
+        $this->termAttributeIds = null;
         $this->indexUid = null;
         $this->needsSetup = null;
         $this->termsDocumentsSearchIndexName = null;
@@ -658,7 +698,8 @@ class IndexInfo
             ->setNotnull(true)
         ;
 
-        $table->addColumn('attribute', Types::STRING)
+        $attributeType = ['*'] === $this->engine->getConfiguration()->getSearchableAttributes() ? Types::STRING : Types::INTEGER;
+        $table->addColumn('attribute', $attributeType)
             ->setNotnull(true)
         ;
 
@@ -778,7 +819,13 @@ class IndexInfo
         $connection->executeStatement('DROP TABLE IF EXISTS sqlite_stat1');
         $connection->executeStatement('DROP TABLE IF EXISTS sqlite_stat4');
 
-        $schemaDiff = $comparator->compareSchemas($schemaManager->introspectSchema(), $this->getSchema());
+        $schema = $schemaManager->introspectSchema();
+        if ($schema->hasTable(self::TABLE_NAME_DOCUMENTS_MIGRATION)) {
+            // The migration still needs its source rows after this schema sync.
+            $schema->dropTable(self::TABLE_NAME_DOCUMENTS_MIGRATION);
+        }
+
+        $schemaDiff = $comparator->compareSchemas($schema, $this->getSchema());
         $schemaManager->alterSchema($schemaDiff);
         $this->termsDocumentsSearchIndexName = null;
     }

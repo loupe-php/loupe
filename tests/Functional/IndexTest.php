@@ -10,6 +10,7 @@ use Loupe\Loupe\Config\TypoTolerance;
 use Loupe\Loupe\Configuration;
 use Loupe\Loupe\Exception\InvalidDocumentException;
 use Loupe\Loupe\Indexing\DocumentSource;
+use Loupe\Loupe\Internal\Index\IndexInfo;
 use Loupe\Loupe\Internal\LoupeTypes;
 use Loupe\Loupe\Logger\InMemoryLogger;
 use Loupe\Loupe\SearchParameters;
@@ -496,6 +497,92 @@ final class IndexTest extends TestCase
         // reindex is necessary
         $loupe->addDocument(self::getSandraDocument());
         $this->assertSame(0, $loupe->search($searchParameters)->getTotalHits());
+    }
+
+    public function testCompactAttributesPreservePhraseRestrictionAndHighlightingAfterReopen(): void
+    {
+        $dir = $this->createTemporaryDirectory();
+        $configuration = Configuration::create()->withSearchableAttributes(['title', 'content']);
+
+        $loupe = $this->createLoupe($configuration, $dir);
+        $loupe->addDocuments([
+            ['id' => 1, 'title' => 'sommet blanc', 'content' => 'des lacs'],
+            ['id' => 2, 'title' => 'des lacs', 'content' => 'sommet blanc'],
+        ]);
+
+        unset($loupe);
+
+        $connection = self::connectToDatabase($dir);
+        $this->assertSame(['integer'], $connection->fetchFirstColumn('SELECT DISTINCT typeof(attribute) FROM terms_documents'));
+
+        $parameters = SearchParameters::create()
+            ->withQuery('"sommet blanc"')
+            ->withAttributesToSearchOn(['title'])
+            ->withAttributesToHighlight(['title'])
+            ->withShowMatchesPosition(true)
+        ;
+
+        $hits = $this->createLoupe($configuration, $dir)->search($parameters)->getHits();
+
+        $this->assertSame([1], array_column($hits, 'id'));
+        $this->assertSame('<em>sommet blanc</em>', $hits[0]['_formatted']['title']);
+
+        $this->assertSame(
+            [
+                ['start' => 0, 'length' => 6],
+                ['start' => 7, 'length' => 5],
+            ],
+            $hits[0]['_matchesPosition']['title'],
+        );
+    }
+
+    public function testLegacyTermAttributesAreReadableAndMigratedOnIndexing(): void
+    {
+        $dir = $this->createTemporaryDirectory();
+        $configuration = Configuration::create()->withSearchableAttributes(['title']);
+        $document = ['id' => 1, 'title' => 'sommet blanc'];
+
+        $loupe = $this->createLoupe($configuration, $dir);
+        $documents = [$document];
+        foreach (range(2, 101) as $id) {
+            $documents[] = ['id' => $id, 'title' => 'titre '.$id];
+        }
+        $loupe->addDocuments($documents);
+        unset($loupe);
+
+        $connection = self::connectToDatabase($dir);
+        $connection->executeStatement("UPDATE terms_documents SET attribute = 'title'");
+        $connection->executeStatement('DELETE FROM '.IndexInfo::TABLE_NAME_INDEX_INFO." WHERE key = 'termAttributes'");
+        $connection->executeStatement('UPDATE '.IndexInfo::TABLE_NAME_INDEX_INFO." SET value = '0.13.4' WHERE key = 'engineVersion'");
+
+        $loupe = $this->createLoupe($configuration, $dir);
+        $this->assertTrue($loupe->needsReindex());
+
+        $parameters = SearchParameters::create()->withQuery('sommet')->withAttributesToSearchOn(['title']);
+        $this->assertSame(1, $loupe->search($parameters)->getTotalHits());
+
+        try {
+            $loupe->addDocuments([$document, ['id' => 102, 'title' => ['invalid array']]]);
+            $this->fail('Invalid documents must be rejected during migration.');
+        } catch (InvalidDocumentException) {
+            $this->assertSame(101, $loupe->countDocuments());
+            $this->assertTrue($loupe->needsReindex());
+            $this->assertSame(['text'], $connection->fetchFirstColumn('SELECT DISTINCT typeof(attribute) FROM terms_documents'));
+            $this->assertSame(1, $loupe->search($parameters)->getTotalHits());
+        }
+
+        $loupe->addDocument($document);
+        $this->assertFalse($loupe->needsReindex());
+        $this->assertSame(101, $loupe->countDocuments());
+        $this->assertSame(1, $loupe->search($parameters)->getTotalHits());
+        $this->assertSame(['integer'], $connection->fetchFirstColumn('SELECT DISTINCT typeof(attribute) FROM terms_documents'));
+
+        $portableDir = $this->createTemporaryDirectory();
+        $connection->executeStatement('PRAGMA wal_checkpoint(TRUNCATE)');
+        (new Filesystem())->copy($dir.'/loupe.db', $portableDir.'/loupe.db');
+        $portable = $this->createLoupe($configuration, $portableDir);
+        $typoQuery = $parameters->withQuery('sommte');
+        $this->assertSame(1, $portable->search($typoQuery)->getTotalHits());
     }
 
     public function testIndexMigratesExistingDataAndDoesNotFailOnDatabaseSchemaUpdates(): void

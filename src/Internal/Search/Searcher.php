@@ -776,7 +776,9 @@ class Searcher
             ->from($matchesCte, 'dm')
             ->groupBy('dm.document')
         ;
-        $relevance = "group_concat(dm.position || ':' || dm.attribute || ':' || dm.typos)";
+
+        $attribute = $this->getAttributeNameExpression();
+        $relevance = "group_concat(dm.position || ':' || ($attribute) || ':' || dm.typos)";
 
         if ($this->needsFoldingState()) {
             $relevance .= " || '|' || COALESCE(MAX(dm.exact_match), 0)";
@@ -785,7 +787,7 @@ class Searcher
         $qb->addSelect($relevance.' AS relevance');
 
         if ($this->askedForFormattingOrMatchesPosition()) {
-            $qb->addSelect("GROUP_CONCAT(dm.attribute || ':' || dm.position || ':' || dm.start || ':' || dm.end) AS positions");
+            $qb->addSelect("GROUP_CONCAT(($attribute) || ':' || dm.position || ':' || dm.start || ':' || dm.end) AS positions");
         }
 
         // Do not aggregate positions for documents excluded by the user filters
@@ -794,6 +796,7 @@ class Searcher
             $source = $this->getSearchTokens()->count() < 2
                 ? 'SELECT document_id FROM '.self::CTE_MATCHES
                 : $this->filterBuilder->buildFrom();
+
             $qb->andWhere('dm.document IN ('.$source.')');
         }
 
@@ -894,7 +897,7 @@ class Searcher
         if (['*'] !== $this->queryParameters->getAttributesToSearchOn()) {
             $cteSelectQb->andWhere(\sprintf(
                 $termsDocumentsAlias.'.attribute IN (%s)',
-                $this->bindQueryParameter($this->queryParameters->getAttributesToSearchOn(), ArrayParameterType::STRING),
+                $this->bindTermAttributes(),
             ));
         }
 
@@ -921,6 +924,37 @@ class Searcher
             [],
             $materialized,
         ));
+    }
+
+    private function getAttributeNameExpression(): string
+    {
+        $ids = $this->engine->getIndexInfo()->getTermAttributeIds();
+        if ([] === $ids) {
+            return 'dm.attribute';
+        }
+
+        $platform = $this->engine->getConnection()->getDatabasePlatform();
+        $expression = 'CASE dm.attribute';
+
+        foreach ($ids as $name => $id) {
+            $expression .= ' WHEN '.$id.' THEN '.$platform->quoteStringLiteral($name);
+        }
+
+        return $expression.' ELSE dm.attribute END';
+    }
+
+    private function bindTermAttributes(): string
+    {
+        $attributes = $this->queryParameters->getAttributesToSearchOn();
+        $ids = $this->engine->getIndexInfo()->getTermAttributeIds();
+        if ([] === $ids) {
+            return $this->bindQueryParameter($attributes, ArrayParameterType::STRING);
+        }
+
+        return $this->bindQueryParameter(
+            array_map(static fn (string $attribute): int => $ids[$attribute] ?? -1, $attributes),
+            ArrayParameterType::INTEGER,
+        );
     }
 
     private function addTermDocumentsJoin(QueryBuilder $queryBuilder, string $termMatchesCTE, string $termsDocumentsAlias): void
@@ -970,7 +1004,7 @@ class Searcher
         if (['*'] !== $this->queryParameters->getAttributesToSearchOn()) {
             $cteSelectQb->andWhere(\sprintf(
                 $termsDocumentsAlias.'.attribute IN (%s)',
-                $this->bindQueryParameter($this->queryParameters->getAttributesToSearchOn(), ArrayParameterType::STRING),
+                $this->bindTermAttributes(),
             ));
         }
 

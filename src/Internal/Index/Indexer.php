@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Loupe\Loupe\Internal\Index;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Loupe\Loupe\Exception\IndexException;
 use Loupe\Loupe\Indexing\DocumentSourceInterface;
 use Loupe\Loupe\Internal\Engine;
@@ -685,11 +686,12 @@ class Indexer
     /**
      * @param array<string, int> $termsIdMapper
      *
-     * @return list<array{int, string, int, int, int, bool, int}>
+     * @return list<array{int, int|string, int, int, int, bool, int}>
      */
     private function collectTermDocumentRows(PreparedDocumentCollection $documents, array $termsIdMapper): array
     {
         $rowsByTerm = [];
+        $ids = $this->engine->getIndexInfo()->getTermAttributeIds();
 
         foreach ($documents->all() as $document) {
             foreach ($document->getTerms() as $term) {
@@ -697,7 +699,7 @@ class Indexer
                     throw new IndexException('Could not find term '.$term->getTerm().'. This should not happen.');
                 }
 
-                $rowsByTerm[$term->getTerm()][] = [$document->getInternalId(), $term->getAttribute(), $term->getPosition(), $term->getStart(), $term->getEnd(), $term->isVariant(), $termsIdMapper[$term->getTerm()]];
+                $rowsByTerm[$term->getTerm()][] = [$document->getInternalId(), $ids[$term->getAttribute()] ?? $term->getAttribute(), $term->getPosition(), $term->getStart(), $term->getEnd(), $term->isVariant(), $termsIdMapper[$term->getTerm()]];
             }
         }
 
@@ -751,7 +753,7 @@ class Indexer
     }
 
     /**
-     * @param list<array{int, string, int, int, int, bool, int}> $rows
+     * @param list<array{int, int|string, int, int, int, bool, int}> $rows
      */
     private function insertTermDocumentRows(array $rows): void
     {
@@ -867,6 +869,13 @@ class Indexer
      */
     private function migrateDatabase(array $document): void
     {
+        // Keep the original index if rebuilding the schema or reindexing fails.
+        $this->ticketHandler->acquire();
+        $this->engine->getIndexInfo()->reset();
+        if (!$this->engine->needsReindex()) {
+            return;
+        }
+
         $schemaManager = $this->engine->getConnection()->createSchemaManager();
 
         if (!$schemaManager->tablesExist([IndexInfo::TABLE_NAME_DOCUMENTS])) {
@@ -892,33 +901,34 @@ class Indexer
             throw new IndexException('Could not automatically migrate your database because the document column does not exist. This should not happen.');
         }
 
-        $this->engine->getConnection()->executeStatement('DROP TABLE IF EXISTS documents_migration');
-        $this->engine->getConnection()->executeStatement('CREATE TABLE documents_migration AS SELECT '.$documentColumn.' FROM documents;');
+        $connection = $this->engine->getConnection();
+        $migrationTable = IndexInfo::TABLE_NAME_DOCUMENTS_MIGRATION;
+        $connection->executeStatement('DROP TABLE IF EXISTS '.$migrationTable);
+        $connection->executeStatement('CREATE TABLE '.$migrationTable.' AS SELECT '.$documentColumn.' FROM documents');
 
         foreach ($this->engine->getIndexInfo()->getAllTableNames() as $tableName) {
-            $this->engine->getConnection()->executeStatement('DROP TABLE IF EXISTS '.$tableName);
+            $connection->executeStatement('DROP TABLE IF EXISTS '.$tableName);
         }
 
+        $this->engine->resetStateSetIndex();
         $this->engine->getIndexInfo()->reset();
         $this->engine->getIndexInfo()->setup($document);
 
-        $chunk = [];
-
-        foreach ($this->engine->getConnection()->executeQuery('SELECT '.$documentColumn.' FROM documents_migration')
-            ->iterateAssociative() as $row) {
-            $chunk[] = json_decode($row[$documentColumn], true);
-
-            if (\count($chunk) >= 100) {
-                $this->addDocuments($chunk);
-                $chunk = [];
-            }
+        $lastRowId = 0;
+        // Close each read cursor before changing the schema or writing a batch.
+        while ([] !== $batch = $connection->fetchAllAssociative(
+            'SELECT rowid, '.$documentColumn.' FROM '.$migrationTable.' WHERE rowid > ? ORDER BY rowid LIMIT 100',
+            [$lastRowId],
+            [ParameterType::INTEGER],
+        )) {
+            $lastRowId = (int) $batch[array_key_last($batch)]['rowid'];
+            $this->addDocuments(array_map(
+                static fn (array $row): array => Util::decodeJson($row[$documentColumn]),
+                $batch,
+            ));
         }
 
-        if ([] !== $chunk) {
-            $this->addDocuments($chunk);
-        }
-
-        $this->engine->getConnection()->executeStatement('DROP TABLE IF EXISTS documents_migration');
+        $connection->executeStatement('DROP TABLE '.$migrationTable);
     }
 
     private function needsAnalyze(): bool
