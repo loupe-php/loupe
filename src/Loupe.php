@@ -30,6 +30,16 @@ final class Loupe
         $this->engine->addDocuments($documents);
     }
 
+    /**
+     * Replace the corpus, reusing unchanged documents when they can keep their order.
+     *
+     * @param list<array<string, mixed>> $documents
+     */
+    public function replaceDocuments(array $documents): void
+    {
+        $this->engine->replaceDocuments($documents);
+    }
+
     public function browse(BrowseParameters $parameters): BrowseResult
     {
         return $this->engine->browse($parameters);

@@ -117,6 +117,18 @@ class Engine
         return $this;
     }
 
+    /**
+     * @param list<array<string, mixed>> $documents
+     */
+    public function replaceDocuments(array $documents): void
+    {
+        $this->executeIndexOperation(
+            function () use ($documents): void {
+                $this->indexer->replaceDocuments($documents);
+            },
+        );
+    }
+
     public function browse(BrowseParameters $parameters): BrowseResult
     {
         if ($this->getIndexInfo()->needsSetup()) {
