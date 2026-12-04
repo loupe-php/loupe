@@ -100,7 +100,9 @@ class LoupeTypes
         }
 
         if (\is_array($attributeValue)) {
-            if (array_is_list($attributeValue)) {
+            $isList = array_is_list($attributeValue);
+
+            if ($isList) {
                 sort($attributeValue);
             } else {
                 ksort($attributeValue);
@@ -108,14 +110,16 @@ class LoupeTypes
 
             $strings = [];
 
+            // Separate values with spaces (not dots) and omit list indexes, so that e.g. ['10', '2024'] is tokenized
+            // as "10" and "2024" instead of the single number "0.10.1.2024".
             foreach ($attributeValue as $k => $v) {
                 $recursive = self::convertToString($v);
                 if ('' !== $recursive) {
-                    $strings[] = $k.'.'.self::convertToString($v);
+                    $strings[] = $isList ? $recursive : $k.' '.$recursive;
                 }
             }
 
-            return implode('.', $strings);
+            return implode(' ', $strings);
         }
 
         // Ignore objects
