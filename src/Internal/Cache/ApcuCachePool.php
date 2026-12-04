@@ -29,6 +29,7 @@ final class ApcuCachePool implements CacheItemPoolInterface
             if (!$this->save($item)) {
                 $ok = false;
             }
+
             unset($this->deferred[$key]);
         }
 

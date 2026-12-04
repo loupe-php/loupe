@@ -1346,6 +1346,7 @@ final class SearchTest extends TestCase
         $configuration = Configuration::create()
             ->withDisplayedAttributes(['id', 'title'])
         ;
+
         $loupe = $this->setupLoupeWithMoviesFixture($configuration);
 
         $searchParameters = SearchParameters::create()
@@ -1414,6 +1415,7 @@ final class SearchTest extends TestCase
     public function testDistinctFacetCounts(array $scenario, array $expectedFacetDistribution, int $expectedTotalHits): void
     {
         $loupe = $this->setupLoupeWitProductsFixture();
+
         $searchParameters = SearchParameters::create()
             ->withQuery($scenario['query'])
             ->withFilter($scenario['filter'])
@@ -1678,13 +1680,16 @@ final class SearchTest extends TestCase
             $loupe,
             $searchParameters,
             [
-                'hits' => [[
-                    'id' => 42,
-                    'title' => 'Test 42',
-                ], [
-                    'id' => 12,
-                    'title' => 'Test 12',
-                ]],
+                'hits' => [
+                    [
+                        'id' => 42,
+                        'title' => 'Test 42',
+                    ],
+                    [
+                        'id' => 12,
+                        'title' => 'Test 12',
+                    ],
+                ],
                 'query' => '',
                 'hitsPerPage' => 20,
                 'page' => 1,
@@ -1708,6 +1713,7 @@ final class SearchTest extends TestCase
             'lat' => 53.3498,
             'lng' => -6.2603,
         ];
+
         $athen = [
             'lat' => 37.9838,
             'lng' => 23.7275,
@@ -2356,6 +2362,7 @@ final class SearchTest extends TestCase
                 'content' => 'bird',
             ];
         }
+
         $loupe->addDocuments($documents);
 
         $searchParameters = SearchParameters::create()
@@ -2699,6 +2706,7 @@ final class SearchTest extends TestCase
     public function testAdjacentQuotedPhraseBoundaries(string $query, array $expectedIds): void
     {
         $loupe = $this->setupLoupeWithAdjacentPhraseDocuments();
+
         $searchParameters = SearchParameters::create()
             ->withQuery($query)
             ->withMatchingStrategy('all')
@@ -2714,6 +2722,7 @@ final class SearchTest extends TestCase
     public function testAdjacentQuotedPhraseHighlightingAndRanking(): void
     {
         $loupe = $this->setupLoupeWithAdjacentPhraseDocuments();
+
         $searchParameters = SearchParameters::create()
             ->withQuery('"young glaciologist" "love affair"')
             ->withMatchingStrategy('all')
@@ -2728,6 +2737,7 @@ final class SearchTest extends TestCase
             '<em>young glaciologist</em> recalls his <em>love affair</em>',
             $hitsById[1]['_formatted']['overview'],
         );
+
         $this->assertGreaterThan(0.0, $hitsById[1]['_rankingScore']);
         $this->assertGreaterThan($hitsById[5]['_rankingScore'], $hitsById[1]['_rankingScore']);
     }
@@ -3032,11 +3042,12 @@ final class SearchTest extends TestCase
             $loupe,
             $searchParameters,
             [
-                'hits' => [[
-                    'id' => 3,
-                    'firstname' => 'Alexander',
-                    'lastname' => 'Abendroth',
-                ],
+                'hits' => [
+                    [
+                        'id' => 3,
+                        'firstname' => 'Alexander',
+                        'lastname' => 'Abendroth',
+                    ],
                 ],
                 'query' => 'Aelxander',
                 'hitsPerPage' => 20,
@@ -4153,6 +4164,7 @@ final class SearchTest extends TestCase
             ->withTypoTolerance(TypoTolerance::create()->disable())
             ->withLanguages(['de'])
         ;
+
         $loupe = $this->createLoupe($configuration);
         $loupe->addDocument([
             'id' => 42,
@@ -4255,6 +4267,7 @@ final class SearchTest extends TestCase
 
         // Test stop words are ignored for ordering by relevance
         $searchParameters = $searchParameters->withSort(['_relevance:desc']);
+
         $this->searchAndAssertResults(
             $loupe,
             $searchParameters,
@@ -4554,7 +4567,9 @@ final class SearchTest extends TestCase
             ->withShowMatchesPosition(true)
             ->withSort(['_relevance:desc', 'id:asc'])
         ;
+
         $rules = ['words', 'typo', 'proximity', 'attribute', 'exactness'];
+
         $ranked = SearchParameters::create()
             ->withQuery('alpha beta')
             ->withFilter('visible = true')
@@ -4581,15 +4596,19 @@ final class SearchTest extends TestCase
             ->withSortableAttributes(['id'])
             ->withRankingRules($rankingRules)
         ;
+
         $retained = [
             ['id' => 1, 'title' => 'Alpha beta', 'body' => 'Before Café résumé alpha beta.', 'visible' => true],
             ['id' => 2, 'title' => 'Beta delta', 'body' => 'Quiet alpha delta.', 'visible' => true],
         ];
+
         $excluded = [
             ['id' => 3, 'title' => 'Alpha beta', 'body' => 'Alpha beta alpha beta Café résumé.', 'visible' => false],
         ];
+
         $filteredIndex = $this->createLoupe($configuration);
         $filteredIndex->addDocuments([...$retained, ...$excluded]);
+
         $retainedIndex = $this->createLoupe($configuration);
         $retainedIndex->addDocuments($retained);
 
@@ -4645,6 +4664,7 @@ final class SearchTest extends TestCase
             $this->assertSame(0, $result->getHitsPerPage());
             $this->assertSame(0, $result->getPage());
             $this->assertSame(0, $result->getTotalPages());
+
             $actual = $result->toArray();
             unset($actual['hits'], $actual['processingTimeMs'], $actual['hitsPerPage'], $actual['page'], $actual['totalPages']);
             $this->assertSame($expected, $actual);
@@ -4706,6 +4726,7 @@ final class SearchTest extends TestCase
     public function testFacetOnlySearchSkipsHitWork(): void
     {
         $logger = new InMemoryLogger();
+
         $loupe = $this->setupLoupeForFacetOnlySearch(Configuration::create()->withLogger($logger));
         $loupe->search(SearchParameters::create()->withQuery('alpha beta')->withLimit(0)->withFacets(['category'])->withAttributesToHighlight(['title'])->withShowMatchesPosition(true));
 
@@ -4751,6 +4772,7 @@ final class SearchTest extends TestCase
             ->withFilterableAttributes(['category', 'price', 'tags', 'numbers', 'location'])
             ->withSortableAttributes(['price', 'numbers', 'location'])
         ;
+
         $loupe = $this->createLoupe($configuration);
         $loupe->addDocuments([
             ['id' => 1, 'title' => 'alpha beta', 'category' => 'a', 'price' => 10, 'tags' => ['red', 'blue'], 'numbers' => [1, 2], 'location' => ['lat' => 0, 'lng' => 0]],
@@ -4769,6 +4791,7 @@ final class SearchTest extends TestCase
             ->withSortableAttributes(['id'])
             ->withTypoTolerance(TypoTolerance::create()->disable())
         ;
+
         $loupe = $this->createLoupe($configuration);
         $loupe->addDocuments([
             ['id' => 1, 'overview' => 'young glaciologist recalls his love affair'],

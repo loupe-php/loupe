@@ -114,6 +114,7 @@ final class ConfigurationTest extends TestCase
     public function testInvalidAttributeName(string $attributeName): void
     {
         $this->expectException(InvalidConfigurationException::class);
+
         $this->expectExceptionMessage(
             \sprintf(
                 'A valid attribute name starts with a letter, followed by any number of letters, numbers, or underscores. It must not exceed %d characters. "%s" given.',

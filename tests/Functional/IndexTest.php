@@ -233,6 +233,7 @@ final class IndexTest extends TestCase
 
         $loupe = $this->createLoupe($configuration);
         $loupe->addDocuments([$partialUtaDocument]);
+
         $this->assertSame(1, $loupe->countDocuments());
 
         $searchParameters = SearchParameters::create()
@@ -319,6 +320,7 @@ final class IndexTest extends TestCase
         $configuration = Configuration::create()
             ->withFilterableAttributes(['user_id', 'document'])
         ;
+
         $loupe = $this->createLoupe($configuration);
 
         $document = [
@@ -326,6 +328,7 @@ final class IndexTest extends TestCase
             'user_id' => 'my-id',
             'document' => 'A38',
         ];
+
         $loupe->addDocument($document);
 
         $this->assertSame($document, $loupe->getDocument(42));
@@ -398,6 +401,7 @@ final class IndexTest extends TestCase
     public function testDeleteDocumentsChunksLargeIdListsToStayBelowTheSQLiteParameterLimit(): void
     {
         $logger = new InMemoryLogger();
+
         $configuration = Configuration::create()
             ->withSearchableAttributes(['title', 'overview'])
             ->withLogger($logger)
@@ -425,8 +429,8 @@ final class IndexTest extends TestCase
         ;
 
         $loupe = $this->createLoupe($configuration);
-
         $loupe->deleteDocument('not_existing_identifier');
+
         $this->assertNull($loupe->getDocument('not_existing_identifier'));
     }
 
@@ -480,6 +484,7 @@ final class IndexTest extends TestCase
         $configuration = Configuration::create()
             ->withSearchableAttributes(['firstname'])
         ;
+
         $loupe = $this->createLoupe($configuration, $dir);
 
         // Loupe should tell us now that a re-index is needed because the configuration changed
@@ -490,6 +495,7 @@ final class IndexTest extends TestCase
             ->withQuery('maier')
             ->withAttributesToRetrieve(['id', 'lastname'])
         ;
+
         $this->assertSame(1, $loupe->search($searchParameters)->getTotalHits());
 
         // However, we now do re-index but the document is unchanged!
@@ -576,6 +582,7 @@ final class IndexTest extends TestCase
     public function testLogging(): void
     {
         $logger = new InMemoryLogger();
+
         $configuration = Configuration::create()
             ->withLogger($logger)
         ;
@@ -589,26 +596,30 @@ final class IndexTest extends TestCase
     public function testSQLiteCacheIsAdjustedWhileIndexing(): void
     {
         $logger = new InMemoryLogger();
-        $loupe = $this->createLoupe(Configuration::create()->withLogger($logger));
 
+        $loupe = $this->createLoupe(Configuration::create()->withLogger($logger));
         $loupe->addDocument(self::getSandraDocument());
 
         $cacheStatements = array_values($this->getLoggedStatements($logger, 'PRAGMA cache_size'));
+
         $this->assertSame(
             ['PRAGMA cache_size = -4000', 'PRAGMA cache_size = -32000'],
             \array_slice($cacheStatements, -2),
         );
+
         $this->assertCount(1, $this->getLoggedStatements($logger, 'PRAGMA shrink_memory'));
     }
 
     public function testSQLiteSearchCacheIsRestoredWhenIndexingFails(): void
     {
         $logger = new InMemoryLogger();
+
         $configuration = Configuration::create()
             ->withFilterableAttributes(['departments', 'gender'])
             ->withSortableAttributes(['firstname'])
             ->withLogger($logger)
         ;
+
         $loupe = $this->createLoupe($configuration);
 
         try {
@@ -616,12 +627,14 @@ final class IndexTest extends TestCase
                 self::getSandraDocument(),
                 array_merge(self::getUtaDocument(), ['departments' => [1, 3, 8]]),
             ]);
+
             $this->fail('Indexing should have failed.');
         } catch (InvalidDocumentException) {
             // Cache restoration is asserted below.
         }
 
         $cacheStatements = array_values($this->getLoggedStatements($logger, 'PRAGMA cache_size'));
+
         $this->assertSame(
             ['PRAGMA cache_size = -4000', 'PRAGMA cache_size = -32000'],
             \array_slice($cacheStatements, -2),
@@ -632,6 +645,7 @@ final class IndexTest extends TestCase
     {
         $iterations = 0;
         $documents = [self::getSandraDocument(), self::getUtaDocument()];
+
         $source = DocumentSource::fromFactory(
             static function () use (&$iterations, $documents): iterable {
                 ++$iterations;
@@ -639,8 +653,8 @@ final class IndexTest extends TestCase
                 yield from $documents;
             },
         );
-        $loupe = $this->createLoupe(Configuration::create());
 
+        $loupe = $this->createLoupe(Configuration::create());
         $loupe->addDocuments($source);
 
         $this->assertSame(2, $iterations);
@@ -653,16 +667,19 @@ final class IndexTest extends TestCase
             ->withFilterableAttributes(['departments', 'gender'])
             ->withSortableAttributes(['firstname'])
         ;
+
         $source = DocumentSource::fromFactory(
             static function (): iterable {
                 yield self::getSandraDocument();
                 yield array_merge(self::getUtaDocument(), ['departments' => [1, 3, 8]]);
             },
         );
+
         $loupe = $this->createLoupe($configuration);
 
         try {
             $loupe->addDocuments($source);
+
             $this->fail('Indexing should have failed.');
         } catch (InvalidDocumentException) {
             // The unchanged index is asserted below.
@@ -679,7 +696,6 @@ final class IndexTest extends TestCase
         ;
 
         $loupe = $this->createLoupe($configuration);
-
         $loupe->addDocument(self::getSandraDocument());
         $loupe->addDocument([
             'id' => 2,
@@ -696,6 +712,7 @@ final class IndexTest extends TestCase
     public function testOccasionalMaintenanceRemovesOrphansOutsideOfTheCurrentOperation(): void
     {
         $tempDir = $this->createTemporaryDirectory();
+
         $configuration = Configuration::create()
             ->withSearchableAttributes(['text'])
             ->withFilterableAttributes(['tags'])
@@ -723,6 +740,7 @@ final class IndexTest extends TestCase
 
         $loupe = $this->createLoupe($configuration->withVacuumProbability(100), $tempDir);
         $loupe->addDocument(['id' => 2, 'text' => 'kazoo', 'tags' => ['toy']]);
+
         $this->assertNotContains('ghost', self::getTerms($connection));
         $this->assertNotContains('phantom', self::getTerms($connection));
         $this->assertContains('quartet', self::getTerms($connection));
@@ -732,6 +750,7 @@ final class IndexTest extends TestCase
     public function testOrphanedTermsAndPrefixesAreRemoved(): void
     {
         $tempDir = $this->createTemporaryDirectory();
+
         $loupe = $this->createLoupe(
             Configuration::create()
                 ->withSearchableAttributes(['text'])
@@ -826,17 +845,20 @@ final class IndexTest extends TestCase
         // Re-add the exact same documents -> skip tokenization, should still work
         $loupe->addDocument(self::getSandraDocument());
         $loupe->addDocument(self::getUtaDocument());
+
         $assetSearchResults();
     }
 
     public function testReAddingUnchangedDocumentsSkipsOrphanCleanup(): void
     {
         $logger = new InMemoryLogger();
+
         $loupe = $this->createLoupe(
             Configuration::create()
                 ->withSearchableAttributes(['firstname', 'lastname'])
                 ->withLogger($logger),
         );
+
         $documents = [self::getSandraDocument(), self::getUtaDocument()];
 
         $loupe->addDocuments($documents);
@@ -1073,6 +1095,7 @@ final class IndexTest extends TestCase
 
         $loupe = $this->createLoupe($configuration);
         $loupe->addDocuments($documents);
+
         $this->assertSame(\count($documents), $loupe->countDocuments());
     }
 
@@ -1169,7 +1192,9 @@ final class IndexTest extends TestCase
     private function getOrphanCleanupStatementsDuring(InMemoryLogger $logger, callable $operation): array
     {
         $offset = \count($logger->getRecords());
+
         $operation();
+
         $queries = array_column(array_column(\array_slice($logger->getRecords(), $offset), 'context'), 'sql');
 
         return array_values(array_filter($queries, static fn (string $query) => str_contains($query, 'NOT IN')));

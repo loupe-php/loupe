@@ -103,9 +103,7 @@ class IndexInfo
                         self::TABLE_NAME_INDEX_INFO,
                         'indexUid',
                     ),
-                    [
-                        'uid' => $this->generateIndexUid(),
-                    ],
+                    ['uid' => $this->generateIndexUid()],
                 );
 
                 $this->needsSetup = false;
@@ -120,6 +118,7 @@ class IndexInfo
     {
         $documentSchema = $this->getDocumentSchema();
         $documentSchemaRelevantAttributes = $this->engine->getConfiguration()->getDocumentSchemaRelevantAttributes();
+
         $primaryKey = $document[$this->engine->getConfiguration()->getPrimaryKey()] ?
             (string) $document[$this->engine->getConfiguration()->getPrimaryKey()] :
             null;
@@ -291,15 +290,14 @@ class IndexInfo
 
         if (false === $uid) {
             $uid = $this->generateIndexUid();
+
             $this->engine->getConnection()->executeStatement(
                 \sprintf(
                     "INSERT INTO %s (key, value) VALUES ('%s', :uid) ON CONFLICT(key) DO NOTHING",
                     self::TABLE_NAME_INDEX_INFO,
                     'indexUid',
                 ),
-                [
-                    'uid' => $uid,
-                ],
+                ['uid' => $uid],
             );
 
             $uid = $this->engine->getConnection()
@@ -451,6 +449,7 @@ class IndexInfo
     public static function supportsWithoutRowid(Connection $connection): bool
     {
         $schema = new Schema();
+
         $table = $schema->createTable('without_rowid_probe');
         $table->addColumn('key', Types::STRING);
         $table->setPrimaryKey(['key']);
@@ -465,20 +464,16 @@ class IndexInfo
     private function addDocumentsToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_DOCUMENTS);
-
         $table->addColumn('_id', Types::INTEGER)
             ->setNotnull(true)
             ->setAutoincrement(true)
         ;
-
         $table->addColumn('_user_id', Types::STRING)
             ->setNotnull(true)
         ;
-
         $table->addColumn('_document', Types::TEXT)
             ->setNotnull(true)
         ;
-
         $table->addColumn('_hash', Types::STRING)
             ->setNotnull(true)
         ;
@@ -536,11 +531,9 @@ class IndexInfo
     private function addIndexInfoToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_INDEX_INFO);
-
         $table->addColumn('key', Types::STRING)
             ->setNotnull(true)
         ;
-
         $table->addColumn('value', Types::TEXT)
             ->setNotnull(true)
         ;
@@ -551,11 +544,9 @@ class IndexInfo
     private function addMultiAttributesToDocumentsRelationToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_MULTI_ATTRIBUTES_DOCUMENTS);
-
         $table->addColumn('attribute', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('document', Types::INTEGER)
             ->setNotnull(true)
         ;
@@ -568,20 +559,16 @@ class IndexInfo
     private function addMultiAttributesToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_MULTI_ATTRIBUTES);
-
         $table->addColumn('id', Types::INTEGER)
             ->setNotnull(true)
             ->setAutoincrement(true)
         ;
-
         $table->addColumn('attribute', Types::STRING)
             ->setNotnull(true)
         ;
-
         $table->addColumn('string_value', Types::STRING)
             ->setNotnull(false)
         ;
-
         $table->addColumn('numeric_value', Types::FLOAT)
             ->setNotnull(false)
         ;
@@ -594,20 +581,16 @@ class IndexInfo
     private function addPrefixesToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_PREFIXES);
-
         $table->addColumn('id', Types::INTEGER)
             ->setNotnull(true)
             ->setAutoincrement(true)
         ;
-
         $table->addColumn('prefix', Types::STRING)
             ->setNotnull(true)
         ;
-
         $table->addColumn('length', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('state', Types::INTEGER)
             ->setNotnull(true)
         ;
@@ -621,11 +604,9 @@ class IndexInfo
     private function addPrefixesToTermsRelationToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_PREFIXES_TERMS);
-
         $table->addColumn('prefix', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('term', Types::INTEGER)
             ->setNotnull(true)
         ;
@@ -638,7 +619,6 @@ class IndexInfo
     private function addStateSetToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_STATE_SET);
-
         $table->addColumn('state', Types::INTEGER)
             ->setNotnull(true)
         ;
@@ -649,36 +629,30 @@ class IndexInfo
     private function addTermsToDocumentsRelationToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_TERMS_DOCUMENTS);
-
         $table->addColumn('term', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('document', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('attribute', Types::STRING)
             ->setNotnull(true)
         ;
-
         $table->addColumn('position', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('start', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('end', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('folded', Types::BOOLEAN)
             ->setNotnull(true)
         ;
 
         $table->addIndex(['document']);
+
         // The occurrence key also supports term-driven searches.
         // Older DBAL versions use a named covering index to avoid a redundant primary-key index.
         $occurrenceKey = ['term', 'document', 'attribute', 'position', 'folded'];
@@ -694,20 +668,16 @@ class IndexInfo
     private function addTermsToSchema(Schema $schema): void
     {
         $table = $schema->createTable(self::TABLE_NAME_TERMS);
-
         $table->addColumn('id', Types::INTEGER)
             ->setNotnull(true)
             ->setAutoincrement(true)
         ;
-
         $table->addColumn('term', Types::STRING)
             ->setNotnull(true)
         ;
-
         $table->addColumn('state', Types::INTEGER)
             ->setNotnull(true)
         ;
-
         $table->addColumn('length', Types::INTEGER)
             ->setNotnull(true)
         ;
@@ -756,9 +726,7 @@ class IndexInfo
                     ->create(BulkUpsertConfig::create(
                         self::TABLE_NAME_INDEX_INFO,
                         ['key', 'value'],
-                        [
-                            ['documentSchema', json_encode($documentSchema)],
-                        ],
+                        [['documentSchema', json_encode($documentSchema)]],
                         ['key'],
                         ConflictMode::Update,
                     ))

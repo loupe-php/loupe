@@ -21,7 +21,7 @@ final class CachedStateSetIndex implements StateSetIndexInterface
      */
     private const CACHE_VERSION_MAX = 10_000;
 
-    private int $cacheVersion = 0;
+    private int $cacheVersion;
 
     public function __construct(
         private readonly StateSetIndexInterface $inner,

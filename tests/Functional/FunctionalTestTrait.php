@@ -68,9 +68,7 @@ trait FunctionalTestTrait
 
     protected function setupLoupeWithDepartments(Configuration|null $configuration = null, string $dataDir = ''): Loupe
     {
-        if (null === $configuration) {
-            $configuration = Configuration::create();
-        }
+        $configuration ??= Configuration::create();
 
         $configuration = $configuration
             ->withFilterableAttributes(['departments', 'gender', 'isActive', 'colors', 'age', 'recentPerformanceScores'])
@@ -91,9 +89,7 @@ trait FunctionalTestTrait
 
     protected function setupLoupeWithMoviesFixture(Configuration|null $configuration = null, string $dataDir = ''): Loupe
     {
-        if (null === $configuration) {
-            $configuration = Configuration::create();
-        }
+        $configuration ??= Configuration::create();
 
         $configuration = $configuration
             ->withFilterableAttributes(['genres'])
@@ -109,9 +105,7 @@ trait FunctionalTestTrait
 
     protected function setupLoupeWitProductsFixture(Configuration|null $configuration = null, string $dataDir = ''): Loupe
     {
-        if (null === $configuration) {
-            $configuration = Configuration::create();
-        }
+        $configuration ??= Configuration::create();
 
         $configuration = $configuration
             ->withPrimaryKey('sku')

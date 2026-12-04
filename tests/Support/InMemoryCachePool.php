@@ -44,9 +44,7 @@ final class InMemoryCachePool implements CacheItemPoolInterface
 
     public function getItem(string $key): CacheItemInterface
     {
-        if (!isset($this->items[$key])) {
-            $this->items[$key] = new InMemoryCacheItem($key);
-        }
+        $this->items[$key] ??= new InMemoryCacheItem($key);
 
         return $this->items[$key];
     }

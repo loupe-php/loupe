@@ -73,6 +73,7 @@ class FilterBuilder
                     $cachedValue = $this->hydrateCachedBuildFromResult($cacheItem->get());
                     if (null !== $cachedValue) {
                         $this->cachedBuildFromResult = $cachedValue;
+
                         $this->restoreFilterBuildResult($cachedValue);
 
                         return $cachedValue['from'];
@@ -105,6 +106,7 @@ class FilterBuilder
             try {
                 $cacheItem = $this->queryCache->getItem($cacheKey);
                 $cacheItem->set($result)->expiresAfter(QueryCacheKey::INTERACTIVE_TTL);
+
                 $this->queryCache->save($cacheItem);
             } catch (\Throwable) {
                 // Cache errors must never affect query execution.
@@ -130,6 +132,7 @@ class FilterBuilder
 
         // Prevent nullable
         $nullTerm = $this->searcher->bindQueryParameter(LoupeTypes::VALUE_NULL);
+
         $whereStatement[] = $documentAlias.'.'.$attributeName.'_geo_lat';
         $whereStatement[] = '!=';
         $whereStatement[] = $nullTerm;
@@ -147,7 +150,6 @@ class FilterBuilder
             $whereStatement[] = $bounds->getWest();
             $whereStatement[] = 'AND';
             $whereStatement[] = $bounds->getEast();
-
             $whereStatement[] = 'AND';
 
             // Latitude
@@ -203,10 +205,16 @@ class FilterBuilder
             'filter.from',
             Engine::VERSION.':'.$this->engine->getDependencyHash(),
             [
-                hash('xxh3', json_encode([
-                    'filter' => $this->filterAst->toArray(),
-                    'sort' => $sort,
-                ], JSON_THROW_ON_ERROR)),
+                hash(
+                    'xxh3',
+                    json_encode(
+                        [
+                            'filter' => $this->filterAst->toArray(),
+                            'sort' => $sort,
+                        ],
+                        JSON_THROW_ON_ERROR,
+                    ),
+                ),
             ],
         );
     }
@@ -217,12 +225,18 @@ class FilterBuilder
             return $attributeName.'|null';
         }
 
-        return $attributeName.'|'.hash('xxh3', json_encode([
-            $bounds->getNorth(),
-            $bounds->getEast(),
-            $bounds->getSouth(),
-            $bounds->getWest(),
-        ], JSON_THROW_ON_ERROR));
+        return $attributeName.'|'.hash(
+            'xxh3',
+            json_encode(
+                [
+                    $bounds->getNorth(),
+                    $bounds->getEast(),
+                    $bounds->getSouth(),
+                    $bounds->getWest(),
+                ],
+                JSON_THROW_ON_ERROR,
+            ),
+        );
     }
 
     private function createQueryBuilderForSingleAttribute(): QueryBuilder
@@ -246,7 +260,6 @@ class FilterBuilder
         $qb = $this->engine->getConnection()
             ->createQueryBuilder()
         ;
-
         $qb
             ->select(\sprintf('%s.document', $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_MULTI_ATTRIBUTES_DOCUMENTS)))
             ->from(
@@ -336,12 +349,14 @@ class FilterBuilder
                 }
             } elseif ($this->engine->getIndexInfo()->isMultiFilterableAttribute($node->attribute)) {
                 $sortingSelects = $this->getSortingSelects($node->attribute);
+
                 $qb = $this->engine->getConnection()->createQueryBuilder();
                 $qb->select(\sprintf('%s._id AS document_id', $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS)));
 
                 foreach ($sortingSelects as $sortingSelect => $alias) {
                     $qb->addSelect($sortingSelect.' AS '.$alias);
                 }
+
                 $qb->from(IndexInfo::TABLE_NAME_MULTI_ATTRIBUTES_DOCUMENTS, $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_MULTI_ATTRIBUTES_DOCUMENTS));
                 $qb->innerJoin(
                     $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_MULTI_ATTRIBUTES_DOCUMENTS),
@@ -377,6 +392,7 @@ class FilterBuilder
                     $whereStatement = [$documentAlias.'._id NOT IN ('];
                     $whereStatement[] = $this->createSubQueryForMultiAttribute($node);
                     $whereStatement[] = ')';
+
                     $qb->andWhere(implode(' ', $whereStatement));
                 }
 
@@ -393,11 +409,15 @@ class FilterBuilder
                     $attribute = '_user_id';
                 }
 
-                $cteName = $this->addCTEForSingleAttribute($node, $operator->buildSql(
-                    $this->engine->getConnection(),
-                    $documentAlias.'.'.$attribute,
-                    $node->value,
-                ));
+                $cteName = $this->addCTEForSingleAttribute(
+                    $node,
+                    $operator->buildSql(
+                        $this->engine->getConnection(),
+                        $documentAlias.'.'.$attribute,
+                        $node->value,
+                    ),
+                );
+
                 $froms[] = 'SELECT document_id FROM '.$cteName;
             }
         }
@@ -456,6 +476,7 @@ class FilterBuilder
                 $node,
                 implode(' ', $this->createGeoBoundingBoxWhereStatement($node->attributeName, $node->getBbox())),
             );
+
             $froms[] = 'SELECT document_id FROM '.$cteName;
         }
 
@@ -511,6 +532,7 @@ class FilterBuilder
     {
         foreach ($result['parameters'] as $parameterName => $parameterValue) {
             $parameterType = $result['parameterTypes'][$parameterName] ?? ParameterType::STRING;
+
             $this->searcher->bindQueryParameter(
                 $parameterValue,
                 $parameterType,

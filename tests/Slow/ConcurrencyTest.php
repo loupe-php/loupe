@@ -36,6 +36,7 @@ final class ConcurrencyTest extends TestCase
 
         for ($i = 1; $i <= 8; ++$i) {
             $workerName = 'worker-'.$i;
+
             $processes[$workerName] = $this->createWorkerProcess($workerName, [
                 'preDocuments' => [[
                     'id' => $workerName,
@@ -50,6 +51,7 @@ final class ConcurrencyTest extends TestCase
         }
 
         $this->waitForProcesses($processes);
+
         $loupe = $this->createLoupe($this->getConfiguration('parent'), $this->tempDir);
 
         $this->assertSame(8, $loupe->countDocuments());
@@ -161,6 +163,7 @@ final class ConcurrencyTest extends TestCase
     private function createWorkerProcess(string $workerName, array $options = []): Process
     {
         $command = [(new PhpExecutableFinder())->find(), __DIR__.'/../bin/worker.php'];
+
         $env = [
             'LOUPE_FUNCTIONAL_TEST_TEMP_DIR' => $this->tempDir,
             'LOUPE_FUNCTIONAL_TEST_CONFIGURATION' => $this->getConfiguration($this->prefixWorkerNameWithTest($workerName))->toString(),
@@ -214,6 +217,7 @@ final class ConcurrencyTest extends TestCase
     {
         usleep(500000); // 0.5 seconds to simulate incoming workers one after the other
         $this->getWorkerLogger($workerName)->log(LogLevel::INFO, 'Starting worker '.$workerName);
+
         $process->start();
     }
 

@@ -27,9 +27,7 @@ class Ast
     {
         $objectId = spl_object_id($node);
 
-        if (!isset($this->ids[$objectId])) {
-            $this->ids[$objectId] = \count($this->ids);
-        }
+        $this->ids[$objectId] ??= \count($this->ids);
 
         return $this->ids[$objectId];
     }

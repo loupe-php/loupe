@@ -22,16 +22,19 @@ final class EngineTest extends TestCase
 
         try {
             $engine->addDocuments([['id' => 2, 'title' => 'Retry succeeds']]);
+
             $this->fail('The index operation should have failed.');
         } catch (\Throwable $exception) {
             $this->assertStringContainsString('Forced failure', $exception->getMessage());
         }
 
         $this->assertSame(1, $engine->countDocuments());
+
         $engine->getConnection()->executeStatement('DROP TRIGGER fail_term_relation');
         $engine->addDocuments([['id' => 2, 'title' => 'Retry succeeds']]);
 
         $this->assertSame(2, $engine->countDocuments());
+
         $result = $engine->search(SearchParameters::create()->withQuery('retry'));
         $this->assertSame(1, $result->getTotalHits());
     }
@@ -39,8 +42,10 @@ final class EngineTest extends TestCase
     private function createEngine(): Engine
     {
         $loupe = (new LoupeFactory())->createInMemory(Configuration::create());
+
         $engineProperty = new \ReflectionProperty($loupe, 'engine');
         $engine = $engineProperty->getValue($loupe);
+
         $this->assertInstanceOf(Engine::class, $engine);
 
         return $engine;

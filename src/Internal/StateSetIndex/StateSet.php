@@ -129,6 +129,7 @@ class StateSet implements StateSetInterface
     public function reset(): void
     {
         $this->initialized = false;
+
         $this->resetChanges();
 
         $cacheFile = $this->getStateSetCacheFile();

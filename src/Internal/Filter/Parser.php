@@ -240,6 +240,7 @@ class Parser
         $this->validateFilterableAttribute($attributeName);
 
         $this->assertOperator($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $operator = (string) $this->lexer->token?->value;
 
@@ -287,11 +288,14 @@ class Parser
     {
         $values = [];
         $this->assertFloat($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $values[] = $this->getTokenValueBasedOnType();
         $this->assertTokenTypes($this->lexer->lookahead, [Lexer::T_AND], "'AND'");
+
         $this->lexer->moveNext();
         $this->assertFloat($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $values[] = $this->getTokenValueBasedOnType();
 
@@ -303,6 +307,7 @@ class Parser
         $startPosition = ($this->lexer->lookahead->position ?? 0) + 1;
 
         $this->assertOpeningParenthesis($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $this->lexer->moveNext();
 
@@ -312,21 +317,25 @@ class Parser
 
         $this->lexer->moveNext();
         $this->lexer->moveNext();
+
         $north = $this->assertAndExtractFloat($this->lexer->token, true);
         $this->assertComma($this->lexer->lookahead);
 
         $this->lexer->moveNext();
         $this->lexer->moveNext();
+
         $east = $this->assertAndExtractFloat($this->lexer->token, true);
         $this->assertComma($this->lexer->lookahead);
 
         $this->lexer->moveNext();
         $this->lexer->moveNext();
+
         $south = $this->assertAndExtractFloat($this->lexer->token, true);
         $this->assertComma($this->lexer->lookahead);
 
         $this->lexer->moveNext();
         $this->lexer->moveNext();
+
         $west = $this->assertAndExtractFloat($this->lexer->token, true);
         $this->assertClosingParenthesis($this->lexer->lookahead);
 
@@ -347,6 +356,7 @@ class Parser
     private function handleGeoRadius(): void
     {
         $this->assertOpeningParenthesis($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $this->lexer->moveNext();
 
@@ -356,14 +366,19 @@ class Parser
 
         $this->lexer->moveNext();
         $this->lexer->moveNext();
+
         $lat = $this->assertAndExtractFloat($this->lexer->token, true);
         $this->assertComma($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $this->lexer->moveNext();
+
         $lng = $this->assertAndExtractFloat($this->lexer->token, true);
         $this->assertComma($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $this->assertFloat($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $distance = (float) $this->lexer->token?->value;
         $this->assertClosingParenthesis($this->lexer->lookahead);
@@ -376,6 +391,7 @@ class Parser
     private function handleIn(string $attributeName, string $operator): void
     {
         $this->assertOpeningParenthesis($this->lexer->lookahead);
+
         $this->lexer->moveNext();
         $this->lexer->moveNext();
 
@@ -383,6 +399,7 @@ class Parser
 
         while (true) {
             $this->assertStringOrFloatOrBoolean($this->lexer->token);
+
             $values[] = $this->getTokenValueBasedOnType();
 
             if (null === $this->lexer->lookahead) {
@@ -395,6 +412,7 @@ class Parser
             }
 
             $this->assertComma($this->lexer->lookahead);
+
             $this->lexer->moveNext();
             $this->lexer->moveNext();
         }
@@ -436,9 +454,7 @@ class Parser
      */
     private function syntaxError(string $expected = '', Token|null $token = null): void
     {
-        if (null === $token) {
-            $token = $this->lexer->token;
-        }
+        $token ??= $this->lexer->token;
 
         $tokenPos = $token->position ?? '-1';
 
