@@ -619,7 +619,7 @@ class Searcher
     {
         $this->addCTE(new Cte($cteName, ['facet_group', 'facet_value'], $qb));
 
-        $this->queryBuilder->addSelect(\sprintf("(SELECT GROUP_CONCAT(facet_group || ':' || facet_value) FROM %s) AS %s", $cteName, $cteName));
+        $this->queryBuilder->addSelect(\sprintf("(SELECT GROUP_CONCAT(facet_group || ':' || facet_value, char(31)) FROM %s) AS %s", $cteName, $cteName));
     }
 
     private function createFacetQueryBuilder(string $attribute, string $facetAlias, SearchParameters $searchParameters): QueryBuilder
@@ -719,7 +719,8 @@ class Searcher
                     continue;
                 }
 
-                $items = explode(',', $value);
+                // Facet values may contain commas, so they are joined with the ASCII unit separator instead.
+                $items = explode("\x1F", $value);
 
                 foreach ($items as $item) {
                     $pos = strrpos($item, ':');
