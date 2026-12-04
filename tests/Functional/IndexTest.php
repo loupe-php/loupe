@@ -893,6 +893,7 @@ final class IndexTest extends TestCase
 
         $connection = self::connectToDatabase($dir);
         $connection->update(IndexInfo::TABLE_NAME_INDEX_INFO, ['value' => '0.13.4'], ['key' => 'engineVersion']);
+        $connection->executeStatement('DELETE FROM '.IndexInfo::TABLE_NAME_TERMS_DOCUMENTS);
         $connection->close();
 
         $loupe = $this->createLoupe($configuration, $dir);
