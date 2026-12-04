@@ -69,7 +69,7 @@ final class LoupeTypesTest extends TestCase
     public function testConvertToString(): void
     {
         $this->assertSame(
-            'foobar.array.0.42.1.foo.integer.1.string.other.whatever.foo',
+            'foobar array 42 foo integer 1 string other whatever foo',
             LoupeTypes::convertToString([
                 'foobar' => [
                     'integer' => 1,
@@ -92,6 +92,11 @@ final class LoupeTypesTest extends TestCase
                 },
             ),
         );
+    }
+
+    public function testConvertToStringSeparatesListValues(): void
+    {
+        $this->assertSame('7 10 2024', LoupeTypes::convertToString(['2024', '10', '7']));
     }
 
     #[DataProvider('getTypeFromValueProvider')]

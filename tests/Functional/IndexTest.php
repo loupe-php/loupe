@@ -10,6 +10,7 @@ use Loupe\Loupe\Config\TypoTolerance;
 use Loupe\Loupe\Configuration;
 use Loupe\Loupe\Exception\InvalidDocumentException;
 use Loupe\Loupe\Indexing\DocumentSource;
+use Loupe\Loupe\Internal\Index\IndexInfo;
 use Loupe\Loupe\Internal\LoupeTypes;
 use Loupe\Loupe\Logger\InMemoryLogger;
 use Loupe\Loupe\SearchParameters;
@@ -896,6 +897,36 @@ final class IndexTest extends TestCase
         $this->assertSame(1, $loupe->countDocuments());
 
         $this->assertTrue($loupe->needsReindex());
+    }
+
+    public function testReindexWhenEngineVersionChangesReindexesIdenticalDocuments(): void
+    {
+        $dir = $this->createTemporaryDirectory();
+        $configuration = Configuration::create()
+            ->withLanguages(['fr'])
+            ->withSearchableAttributes(['years'])
+        ;
+        $documents = [
+            ['id' => 1, 'years' => ['2024', '10']],
+        ];
+
+        $loupe = $this->createLoupe($configuration, $dir);
+        $loupe->addDocuments($documents);
+
+        $connection = self::connectToDatabase($dir);
+        $connection->update(IndexInfo::TABLE_NAME_INDEX_INFO, ['value' => '0.13.4'], ['key' => 'engineVersion']);
+        $connection->executeStatement('DELETE FROM '.IndexInfo::TABLE_NAME_TERMS_DOCUMENTS);
+        $connection->close();
+
+        $loupe = $this->createLoupe($configuration, $dir);
+        $this->assertTrue($loupe->needsReindex());
+
+        // Adding identical documents must still migrate and rebuild changed search terms.
+        $loupe->addDocuments($documents);
+
+        $this->assertFalse($loupe->needsReindex());
+        $this->assertSame(1, $loupe->search(SearchParameters::create()->withQuery('2024'))->getTotalHits());
+        $this->assertSame(1, $loupe->search(SearchParameters::create()->withQuery('10'))->getTotalHits());
     }
 
     public function testReindexWorksWhenPrimaryKeyIsNotDisplayed(): void

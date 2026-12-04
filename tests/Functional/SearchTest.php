@@ -4746,6 +4746,24 @@ final class SearchTest extends TestCase
         $this->assertStringNotContainsString('ORDER BY', $searchSql);
     }
 
+    public function testNumbersInListValuesAreSearchable(): void
+    {
+        $loupe = $this->createLoupe(
+            Configuration::create()
+                ->withLanguages(['en'])
+                ->withSearchableAttributes(['title', 'years']),
+        );
+        $loupe->addDocuments([
+            ['id' => 1, 'title' => 'Report', 'years' => ['2024', '10']],
+            ['id' => 2, 'title' => 'Summary', 'years' => ['7']],
+        ]);
+
+        foreach (['2024' => [1], '10' => [1], '7' => [2]] as $query => $expectedIds) {
+            $hits = $loupe->search(SearchParameters::create()->withQuery((string) $query)->withAttributesToRetrieve(['id']))->getHits();
+            $this->assertSame($expectedIds, array_column($hits, 'id'), \sprintf('Query "%s"', $query));
+        }
+    }
+
     private function setupLoupeForFacetOnlySearch(Configuration|null $configuration = null): Loupe
     {
         $configuration = ($configuration ?? Configuration::create())
