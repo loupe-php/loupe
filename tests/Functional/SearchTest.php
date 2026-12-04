@@ -4764,6 +4764,27 @@ final class SearchTest extends TestCase
         }
     }
 
+    public function testFacetValuesContainingCommasAreKeptIntact(): void
+    {
+        $loupe = $this->createLoupe(
+            Configuration::create()
+                ->withLanguages(['en'])
+                ->withFilterableAttributes(['city', 'places']),
+        );
+        $loupe->addDocuments([
+            ['id' => 1, 'city' => 'Oslo, Norway', 'places' => ['Oslo, Norway', 'Bergen']],
+            ['id' => 2, 'city' => 'Oslo, Norway', 'places' => ['Bergen']],
+            ['id' => 3, 'city' => 'Bergen', 'places' => []],
+        ]);
+
+        $result = $loupe->search(SearchParameters::create()->withFacets(['city', 'places']));
+
+        $this->assertSame([
+            'city' => ['Bergen' => 1, 'Oslo, Norway' => 2],
+            'places' => ['Bergen' => 2, 'Oslo, Norway' => 1],
+        ], $result->getFacetDistribution());
+    }
+
     private function setupLoupeForFacetOnlySearch(Configuration|null $configuration = null): Loupe
     {
         $configuration = ($configuration ?? Configuration::create())
