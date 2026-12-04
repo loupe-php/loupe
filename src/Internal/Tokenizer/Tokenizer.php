@@ -156,20 +156,7 @@ class Tokenizer implements TokenizerInterface
             return LoupeMatcherTokenizer::createFromPreconfiguredLocaleConfiguration($locale);
         }
 
-        $lockHandle = fopen($dataDir.'/fastset.lock', 'c');
-
-        if (false === $lockHandle) {
-            throw new \RuntimeException('Could not open the FastSet cache lock file.');
-        }
-
-        try {
-            flock($lockHandle, LOCK_EX);
-
-            return LoupeMatcherTokenizer::createFromPreconfiguredLocaleConfiguration($locale, $dataDir.'/fastset');
-        } finally {
-            flock($lockHandle, LOCK_UN);
-            fclose($lockHandle);
-        }
+        return LoupeMatcherTokenizer::createFromPreconfiguredLocaleConfiguration($locale, $dataDir.'/fastset');
     }
 
     private function tokenizeWithoutVariants(string $string, string|null $language, int|null $maxTokens = null): TokenCollection

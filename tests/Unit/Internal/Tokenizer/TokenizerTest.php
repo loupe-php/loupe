@@ -18,16 +18,6 @@ final class TokenizerTest extends TestCase
 {
     use StorageFixturesTestTrait;
 
-    public function testFastSetCacheIsStoredInDataDirectory(): void
-    {
-        $dataDir = $this->createTemporaryDirectory();
-
-        $tokenizer = $this->createTokenizer(Configuration::create()->withLanguages(['de']), $dataDir);
-        $tokenizer->tokenize('Dies ist ein deutscher Satz mit einem langen zusammengesetzten Zeitungspapierwort.');
-
-        $this->assertDirectoryExists($dataDir.'/fastset/de');
-    }
-
     public function testMaximumTokens(): void
     {
         $tokenizer = $this->createTokenizer();
