@@ -62,8 +62,8 @@ final class DocumentHandlingTest extends TestCase
         ;
 
         $loupe = $this->createLoupe($configuration);
-
         $document = $loupe->getDocument('not_existing_identifier');
+
         $this->assertNull($document);
     }
 
@@ -76,6 +76,7 @@ final class DocumentHandlingTest extends TestCase
 
         $loupe = $this->createLoupe($configuration);
         $sizeBefore = $loupe->size();
+
         $this->assertSame(0, $sizeBefore);
 
         $this->indexFixture($loupe, 'departments');

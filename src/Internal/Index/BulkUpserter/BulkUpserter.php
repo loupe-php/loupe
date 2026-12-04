@@ -30,8 +30,10 @@ class BulkUpserter
 
         foreach ($results as $row) {
             \assert(isset($row[$indexColumn]) && \count($row) >= 2);
+
             $id = $row[$indexColumn];
             unset($row[$indexColumn]);
+
             $data[$id] = $row;
         }
 
@@ -49,6 +51,7 @@ class BulkUpserter
 
         foreach ($results as $row) {
             \assert(\count($row) >= 2);
+
             [$key, $value] = array_values($row);
             $data[$key] = $value;
         }
@@ -115,6 +118,7 @@ class BulkUpserter
     {
         $parameters = [];
         $rowsClause = $this->buildRowsClause($rows, $parameters);
+
         $conflictMode = $this->bulkUpsertConfig->getConflictMode();
         $returningColumns = $this->bulkUpsertConfig->getReturningColumns();
 

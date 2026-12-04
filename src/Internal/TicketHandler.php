@@ -69,7 +69,9 @@ class TicketHandler
                 try {
                     $this->log('Acquiring writer lock (BEGIN EXCLUSIVE)');
                     $this->beginExclusiveTransaction($this->connectionPool->loupeConnection);
+
                     $this->writeLockAlreadyAcquired = true;
+
                     $this->log('Writer lock acquired');
 
                     return;
@@ -85,6 +87,7 @@ class TicketHandler
 
             if (self::FAILSAFE_TRIGGER_THRESHOLD === $i) {
                 $i = 0;
+
                 $this->runFailsafe();
             }
         }
@@ -106,10 +109,12 @@ class TicketHandler
                 $connection->executeStatement(\sprintf('INSERT INTO %s DEFAULT VALUES', self::TABLE_NAME));
             } catch (TableNotFoundException) {
                 $this->updateSchema();
+
                 $connection->executeStatement(\sprintf('INSERT INTO %s DEFAULT VALUES', self::TABLE_NAME));
             }
 
             $ticket = (int) $connection->lastInsertId();
+
             $this->commitExclusiveTransaction($connection);
         } catch (\Throwable $exception) {
             $this->rollbackExclusiveTransaction($connection);
@@ -129,7 +134,9 @@ class TicketHandler
 
         if ($this->writeLockAlreadyAcquired) {
             $this->commitExclusiveTransaction($this->connectionPool->loupeConnection);
+
             $this->writeLockAlreadyAcquired = false;
+
             $this->log('Writer lock released');
         }
     }
@@ -159,9 +166,11 @@ class TicketHandler
         if (0 !== $this->currentTicket) {
             try {
                 $this->beginExclusiveTransaction($this->connectionPool->ticketConnection);
+
                 $this->connectionPool->ticketConnection->delete(self::TABLE_NAME, [
                     'id' => $this->currentTicket,
                 ]);
+
                 $this->commitExclusiveTransaction($this->connectionPool->ticketConnection);
                 $this->log('Released ticket '.$this->currentTicket);
             } catch (LockWaitTimeoutException $e) {
@@ -200,9 +209,11 @@ class TicketHandler
         // Delete our own ticket so others can progress
         try {
             $this->beginExclusiveTransaction($this->connectionPool->ticketConnection);
+
             $this->connectionPool->ticketConnection->delete(self::TABLE_NAME, [
                 'id' => $this->currentTicket,
             ]);
+
             $this->commitExclusiveTransaction($this->connectionPool->ticketConnection);
             $this->log('Deleted my ticket on shutdown: '.$this->currentTicket);
         } catch (\Throwable $e) {
@@ -236,8 +247,8 @@ class TicketHandler
     private function getSchema(): Schema
     {
         $schema = new Schema();
-        $table = $schema->createTable(self::TABLE_NAME);
 
+        $table = $schema->createTable(self::TABLE_NAME);
         $table->addColumn('id', Types::INTEGER)
             ->setNotnull(true)
             ->setAutoincrement(true)
@@ -313,6 +324,7 @@ class TicketHandler
 
         if ($this->isOtherWriterActive()) {
             $this->log('Failsafe: Another writer is active. Skipping');
+
             $this->failsafeObservedId = null;
             $this->failsafeStableCount = 0;
 
@@ -331,6 +343,7 @@ class TicketHandler
 
         if ($observedCurrent === $this->currentTicket) {
             $this->log('Failsafe: Head is my ticket. Skipping');
+
             $this->failsafeObservedId = null;
             $this->failsafeStableCount = 0;
 
@@ -357,6 +370,7 @@ class TicketHandler
         // Re-check writer activity just before taking the ticket lock
         if ($this->isOtherWriterActive()) {
             $this->log('Failsafe: Writer became active. Skipping delete');
+
             $this->failsafeObservedId = null;
             $this->failsafeStableCount = 0;
 
@@ -377,6 +391,7 @@ class TicketHandler
                 $this->connectionPool->ticketConnection->delete(self::TABLE_NAME, [
                     'id' => $freshCurrent,
                 ]);
+
                 $this->log('Failsafe: Deleted ticket '.$freshCurrent);
             } else {
                 $this->log('Failsafe: Head changed or became my own. Skipping delete');
@@ -395,12 +410,11 @@ class TicketHandler
     {
         $schemaManager = $this->connectionPool->ticketConnection->createSchemaManager();
         $comparator = $schemaManager->createComparator();
-
         $schemaDiff = $comparator->compareSchemas($schemaManager->introspectSchema(), $this->getSchema());
 
         try {
             $schemaManager->alterSchema($schemaDiff);
-        } catch (TableExistsException|LockWaitTimeoutException) {
+        } catch (LockWaitTimeoutException|TableExistsException) {
             // noop - already exists or being created concurrently
         }
     }

@@ -223,9 +223,7 @@ class Engine
         $document = $this->getConnection()
             ->fetchOne(
                 \sprintf('SELECT _document FROM %s WHERE _user_id = :id', IndexInfo::TABLE_NAME_DOCUMENTS),
-                [
-                    'id' => LoupeTypes::convertToString($identifier),
-                ],
+                ['id' => LoupeTypes::convertToString($identifier)],
             )
         ;
 
@@ -364,6 +362,7 @@ class Engine
             $this->getConnection()->executeStatement('PRAGMA cache_size = -'.LoupeFactory::SQLITE_INDEX_CACHE_SIZE);
             $this->getConnection()->executeStatement('PRAGMA shrink_memory');
             $operation();
+
             $operationSucceeded = true;
         } finally {
             try {
@@ -385,8 +384,10 @@ class Engine
         } finally {
             $this->indexer->discardPendingChanges();
             $this->indexInfo->reset();
+
             $stateSet = new StateSet($this);
             $stateSet->reset();
+
             $this->stateSetIndex = $this->createStateSetIndex($stateSet);
         }
     }
@@ -415,6 +416,7 @@ class Engine
         if ($this->indexInfo->needsSetup()) {
             return;
         }
+
         $queryCache = $this->getQueryCache();
         if (null === $queryCache) {
             return;

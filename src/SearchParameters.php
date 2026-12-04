@@ -197,7 +197,6 @@ final class SearchParameters extends AbstractQueryParameters
     public function getHash(): string
     {
         $hash = [];
-
         $hash[] = json_encode($this->getAttributesToCrop());
         $hash[] = json_encode($this->getAttributesToHighlight());
         $hash[] = json_encode($this->getCropLength());

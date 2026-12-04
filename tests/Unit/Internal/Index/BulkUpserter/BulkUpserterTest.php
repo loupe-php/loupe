@@ -26,6 +26,7 @@ final class BulkUpserterTest extends TestCase
         $connection->executeStatement(
             'CREATE TABLE test_values (id INTEGER PRIMARY KEY, boolean_value BOOLEAN, integer_value INTEGER, float_value REAL, numeric_string TEXT, plain_string TEXT, nullable_value TEXT)',
         );
+
         $columns = ['id', 'boolean_value', 'integer_value', 'float_value', 'numeric_string', 'plain_string', 'nullable_value'];
 
         $rows = [
@@ -36,12 +37,15 @@ final class BulkUpserterTest extends TestCase
         $insertConfig = BulkUpsertConfig::create('test_values', $columns, $rows, ['id'], ConflictMode::Update)
             ->withReturningColumns(['id', 'plain_string'])
         ;
+
         $results = $this->upsert($connection, $insertConfig, $jsonEachAvailable);
 
         $this->assertSame([['id' => 1, 'plain_string' => 'text'], ['id' => 2, 'plain_string' => 'other']], $results);
+
         $storageTypes = $connection->fetchNumeric(
             'SELECT typeof(boolean_value), typeof(integer_value), typeof(float_value), typeof(numeric_string), typeof(plain_string), typeof(nullable_value) FROM test_values WHERE id = 1',
         );
+
         $this->assertSame(['integer', 'integer', 'real', 'text', 'text', 'null'], $storageTypes);
 
         $updateConfig = BulkUpsertConfig::create(
@@ -51,10 +55,13 @@ final class BulkUpserterTest extends TestCase
             ['id'],
             ConflictMode::Update,
         );
+
         $this->upsert($connection, $updateConfig, $jsonEachAvailable);
+
         $updatedRow = $connection->fetchNumeric(
             'SELECT boolean_value, integer_value, float_value, numeric_string, plain_string, nullable_value FROM test_values WHERE id = 1',
         );
+
         $this->assertSame([1, 84, 2.5, '456', 'updated', null], $updatedRow);
 
         $ignoreConfig = BulkUpsertConfig::create(
@@ -80,11 +87,15 @@ final class BulkUpserterTest extends TestCase
     public function testFactoryDetectsJsonEachAndKeepsMiddlewareActive(): void
     {
         $logger = new InMemoryLogger();
+
         $configuration = new Configuration();
         $configuration->setMiddlewares([new Middleware($logger)]);
+
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true], $configuration);
         $connection->executeStatement('CREATE TABLE test_values (id INTEGER PRIMARY KEY, value TEXT)');
+
         $factory = new BulkUpserterFactory(new ConnectionPool($connection, $connection));
+
         $config = BulkUpsertConfig::create(
             'test_values',
             ['id', 'value'],

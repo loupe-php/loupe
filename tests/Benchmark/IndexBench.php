@@ -48,6 +48,7 @@ class IndexBench extends AbstractBench
         $this->loupe = self::loupe($dir);
 
         $movies = self::loadMovies();
+
         $this->movies = $params['size'] > 0
             ? \array_slice($movies, 0, $params['size'])
             : $movies;
@@ -154,6 +155,7 @@ class IndexBench extends AbstractBench
     public function setUpForSingleDocument(): void
     {
         $this->setUpPopulatedIndex();
+
         $this->movies = [self::splitMoviesForPopulatedIndex()[0][0]];
     }
 
@@ -177,6 +179,7 @@ class IndexBench extends AbstractBench
     public function setUpForUpdate(array $params): void
     {
         $this->setUp($params);
+
         $this->loupe->addDocuments($this->movies);
     }
 

@@ -53,7 +53,6 @@ abstract class AbstractSorter
 
         $searcher->requireMatchesJoin();
         $searcher->addCTE(new Cte($cteName, ['document_id', 'sort_order'], $queryBuilder));
-
         $searcher->getQueryBuilder()
             ->innerJoin(
                 Searcher::CTE_MATCHES,

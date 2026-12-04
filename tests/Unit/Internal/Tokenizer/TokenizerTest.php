@@ -21,8 +21,8 @@ final class TokenizerTest extends TestCase
     public function testFastSetCacheIsStoredInDataDirectory(): void
     {
         $dataDir = $this->createTemporaryDirectory();
-        $tokenizer = $this->createTokenizer(Configuration::create()->withLanguages(['de']), $dataDir);
 
+        $tokenizer = $this->createTokenizer(Configuration::create()->withLanguages(['de']), $dataDir);
         $tokenizer->tokenize('Dies ist ein deutscher Satz mit einem langen zusammengesetzten Zeitungspapierwort.');
 
         $this->assertDirectoryExists($dataDir.'/fastset/de');
@@ -252,13 +252,18 @@ final class TokenizerTest extends TestCase
     public function testTokenizationWithLanguageSubset(string $string, array $languages, array $expectedTokens): void
     {
         $tokenizer = $this->createTokenizer(Configuration::create()->withLanguages($languages));
-        $this->assertSame($expectedTokens, $tokenizer->tokenize($string)
-            ->allTermsWithVariants());
+
+        $this->assertSame(
+            $expectedTokens,
+            $tokenizer->tokenize($string)
+                ->allTermsWithVariants(),
+        );
     }
 
     public function testTokenize(): void
     {
         $tokenizer = $this->createTokenizer();
+
         $this->assertSame(
             [
                 'hallo',
@@ -292,6 +297,7 @@ final class TokenizerTest extends TestCase
     public function testTokenizeWithPhrases(): void
     {
         $tokenizer = $this->createTokenizer();
+
         $this->assertSame(
             [
                 'hallo',
@@ -364,7 +370,6 @@ final class TokenizerTest extends TestCase
             ->method('getConfiguration')
             ->willReturn($configuration)
         ;
-
         $engine
             ->method('getDataDir')
             ->willReturn($dataDir)

@@ -54,6 +54,7 @@ abstract class AbstractBench
         }
 
         self::progress(\sprintf('Downloading %s ...', self::MOVIES_URL));
+
         $start = microtime(true);
 
         $data = file_get_contents(self::MOVIES_URL);
@@ -162,6 +163,7 @@ abstract class AbstractBench
             basename($dataDir),
             \count($movies),
         ));
+
         $start = microtime(true);
 
         $loupe = self::loupe($dataDir);

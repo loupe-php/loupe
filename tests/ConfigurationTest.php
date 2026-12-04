@@ -32,21 +32,25 @@ final class ConfigurationTest extends TestCase
     public function testInvalidAttributeNameThrows(): void
     {
         $this->expectException(InvalidConfigurationException::class);
+
         Configuration::create()->withFilterableAttributes(['this one has spaces']);
     }
 
     public function testInvalidRankingRuleThrowsException(): void
     {
         $this->expectException(InvalidConfigurationException::class);
+
         Configuration::create()->withRankingRules(['invalid-rule']);
     }
 
     public function testInvalidVacuumProbabilityThrows(): void
     {
         $this->expectException(InvalidConfigurationException::class);
+
         Configuration::create()->withVacuumProbability(101);
 
         $this->expectException(InvalidConfigurationException::class);
+
         Configuration::create()->withVacuumProbability(-1);
     }
 
@@ -95,6 +99,7 @@ final class ConfigurationTest extends TestCase
     public function testTooLongAttributeNameThrows(): void
     {
         $this->expectException(InvalidConfigurationException::class);
+
         $invalidName = str_repeat('a', Configuration::MAX_ATTRIBUTE_NAME_LENGTH + 1);
         Configuration::create()->withFilterableAttributes([$invalidName]);
     }
@@ -102,8 +107,8 @@ final class ConfigurationTest extends TestCase
     public function testToStringAndFromString(): void
     {
         $config = Configuration::create()->withPrimaryKey('custom_id');
-
         $string = $config->toString();
+
         $decoded = Configuration::fromString($string);
 
         $this->assertSame($config->toArray(), $decoded->toArray());

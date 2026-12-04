@@ -66,6 +66,7 @@ class Sorting
                 if (!$sorterClass::supports($chunks[0], $engine)) {
                     continue;
                 }
+
                 $sorter = $sorterClass::fromString($chunks[0], $engine, Direction::from($chunks[1]));
                 break;
             }

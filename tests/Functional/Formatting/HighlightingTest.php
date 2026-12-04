@@ -29,6 +29,7 @@ final class HighlightingTest extends TestCase
         );
 
         $this->assertSame(2, $result->getTotalHits());
+
         $this->assertSame(
             ['<em>Alpha</em>', '<em>Beta</em>'],
             array_column(array_column($result->getHits(), '_formatted'), 'title'),

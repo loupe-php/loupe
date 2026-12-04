@@ -121,7 +121,7 @@ enum Operator: string
         };
     }
 
-    private function quote(Connection $connection, float|string|bool|null &$value): void
+    private function quote(Connection $connection, bool|float|string|null &$value): void
     {
         if (\is_string($value)) {
             $value = $connection->quote($value);

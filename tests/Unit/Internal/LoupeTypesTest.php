@@ -17,12 +17,15 @@ final class LoupeTypesTest extends TestCase
     {
         yield 'String' => ['foobar', LoupeTypes::TYPE_STRING];
 
-        yield 'Stringable object' => [new class() implements \Stringable {
-            public function __toString()
-            {
-                return 'foobar';
-            }
-        }, LoupeTypes::TYPE_STRING];
+        yield 'Stringable object' => [
+            new class implements \Stringable {
+                public function __toString()
+                {
+                    return 'foobar';
+                }
+            },
+            LoupeTypes::TYPE_STRING,
+        ];
 
         yield 'Integer' => [42, LoupeTypes::TYPE_NUMBER];
 
@@ -65,24 +68,30 @@ final class LoupeTypesTest extends TestCase
 
     public function testConvertToString(): void
     {
-        $this->assertSame('foobar.array.0.42.1.foo.integer.1.string.other.whatever.foo', LoupeTypes::convertToString([
-            'foobar' => [
-                'integer' => 1,
-                'string' => 'other',
-                'array' => ['foo', 42],
-                'object' => new \stdClass(),
-            ],
-            'whatever' => 'foo',
-        ]));
+        $this->assertSame(
+            'foobar.array.0.42.1.foo.integer.1.string.other.whatever.foo',
+            LoupeTypes::convertToString([
+                'foobar' => [
+                    'integer' => 1,
+                    'string' => 'other',
+                    'array' => ['foo', 42],
+                    'object' => new \stdClass(),
+                ],
+                'whatever' => 'foo',
+            ]),
+        );
 
-        $this->assertSame('foobar', LoupeTypes::convertToString(
-            new class() implements \Stringable {
-                public function __toString()
-                {
-                    return 'foobar';
-                }
-            },
-        ));
+        $this->assertSame(
+            'foobar',
+            LoupeTypes::convertToString(
+                new class implements \Stringable {
+                    public function __toString()
+                    {
+                        return 'foobar';
+                    }
+                },
+            ),
+        );
     }
 
     #[DataProvider('getTypeFromValueProvider')]

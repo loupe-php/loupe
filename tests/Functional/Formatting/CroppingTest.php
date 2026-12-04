@@ -301,6 +301,7 @@ final class CroppingTest extends TestCase
 
         // Match density increases through the document: 1 term, then 2, then 3 (the densest is last).
         $filler = ' This part holds no query terms and only pushes the matches far enough apart to form their own separate crop windows. ';
+
         $loupe->addDocuments([
             [
                 'id' => 1,

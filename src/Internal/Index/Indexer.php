@@ -113,12 +113,8 @@ class Indexer
                     $documentIds = $this->engine->getConnection()
                         ->executeQuery(
                             \sprintf('SELECT _id FROM %s WHERE _user_id IN(:ids)', IndexInfo::TABLE_NAME_DOCUMENTS),
-                            [
-                                'ids' => $chunk,
-                            ],
-                            [
-                                'ids' => ArrayParameterType::STRING,
-                            ],
+                            ['ids' => $chunk],
+                            ['ids' => ArrayParameterType::STRING],
                         )
                         ->fetchFirstColumn()
                     ;
@@ -128,12 +124,8 @@ class Indexer
                     $this->engine->getConnection()
                         ->executeStatement(
                             \sprintf('DELETE FROM %s WHERE _user_id IN(:ids)', IndexInfo::TABLE_NAME_DOCUMENTS),
-                            [
-                                'ids' => $chunk,
-                            ],
-                            [
-                                'ids' => ArrayParameterType::STRING,
-                            ],
+                            ['ids' => $chunk],
+                            ['ids' => ArrayParameterType::STRING],
                         )
                     ;
                 }
@@ -209,6 +201,7 @@ class Indexer
         foreach ($documents as $document) {
             if (!$hasDocuments) {
                 $this->prepareIndex($document);
+
                 $hasDocuments = true;
             }
 
@@ -227,6 +220,7 @@ class Indexer
     {
         foreach ($documents as $key => $document) {
             unset($documents[$key]);
+
             $preparedDocument = $this->prepareDocument($document);
 
             if ($this->documentChanged($preparedDocument)) {
@@ -314,6 +308,7 @@ class Indexer
                 $this->bulkInsertTerms($prepared);
             },
         );
+
         $this->commitChanges();
 
         return true;
@@ -376,6 +371,7 @@ class Indexer
                     $row[] = $attribute->getValue();
                     continue;
                 }
+
                 $row[$columnIndex] = $attribute->getValue();
             }
 
@@ -430,12 +426,10 @@ class Indexer
             $documentsMapper[$document->getInternalId()] = [];
 
             foreach ($document->getMultiAttributes() as $attribute) {
-                if (!isset($documentsMapper[$document->getInternalId()][$attribute->getName()])) {
-                    $documentsMapper[$document->getInternalId()][$attribute->getName()] = [
-                        'string_value' => [],
-                        'numeric_value' => [],
-                    ];
-                }
+                $documentsMapper[$document->getInternalId()][$attribute->getName()] ??= [
+                    'string_value' => [],
+                    'numeric_value' => [],
+                ];
 
                 foreach ($attribute->getValues() as $value) {
                     if (\is_float($value) || \is_bool($value)) {
@@ -537,6 +531,7 @@ class Indexer
             $term = (string) $term; // Unfortunately PHP auto-converts string numbers to integers ('1234' -> 1234)
 
             $chars = mb_str_split($term, 1, 'UTF-8');
+
             // We don't need to index anything after our max index length because for prefix search, we do not have
             // to index the entire word as there's no such thing as exact match or phrase search.
             $chars = \array_slice($chars, 0, $this->engine->getConfiguration()->getTypoTolerance()->getIndexLength());
@@ -558,9 +553,7 @@ class Indexer
 
                 $asString = implode('', $prefix);
 
-                if (!isset($termsLengthCache[$asString])) {
-                    $termsLengthCache[$asString] = mb_strlen($asString, 'UTF-8');
-                }
+                $termsLengthCache[$asString] ??= mb_strlen($asString, 'UTF-8');
 
                 $rows[] = [$asString, $termsLengthCache[$asString], 0];
 
@@ -584,6 +577,7 @@ class Indexer
                 if (!isset($allStates[$row[0]])) {
                     throw new IndexException('Could not find state for prefix. This should not happen.');
                 }
+
                 $rows[$i][2] = $allStates[$row[0]];
             }
         }
@@ -788,6 +782,7 @@ class Indexer
             if (!isset($allStates[$row[0]])) {
                 throw new IndexException('Could not find state for term. This should not happen.');
             }
+
             $rows[$i][2] = $allStates[$row[0]];
         }
 
@@ -910,6 +905,7 @@ class Indexer
 
             if (\count($chunk) >= 100) {
                 $this->addDocuments($chunk);
+
                 $chunk = [];
             }
         }
@@ -1214,6 +1210,7 @@ class Indexer
                 IndexInfo::TABLE_NAME_PREFIXES_TERMS,
                 IndexInfo::TABLE_NAME_TERMS,
             ));
+
             $candidatePrefixIds = null;
         } else {
             $candidatePrefixIds = $this->removePrefixRelations($removedTermIds);
@@ -1247,6 +1244,7 @@ class Indexer
             $stateSetIndex->removeFromIndex(array_column($orphans, 1));
 
             $orphanIds = array_map(intval(...), array_column($orphans, 0));
+
             $connection->executeStatement(
                 \sprintf('DELETE FROM %s WHERE id IN (?)', $table),
                 [$orphanIds],

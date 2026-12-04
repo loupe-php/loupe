@@ -39,11 +39,11 @@ class AttributeWeight extends AbstractRanker
 
     /**
      * Assign decreasing weights to each attribute
-     * ['title', 'summary', 'body] → ['title' => 1, 'summary' => 0.8, 'body' => 0.8 ^ 2].
+     * ['title', 'summary', 'body'] → ['title' => 1.0, 'summary' => 0.8, 'body' => 0.8 ^ 2].
      *
      * @param array<int, string> $searchableAttributes
      *
-     * @return array<string, int>
+     * @return array<string, float>
      */
     public static function calculateIntrinsicAttributeWeights(array $searchableAttributes): array
     {

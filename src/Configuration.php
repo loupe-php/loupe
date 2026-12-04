@@ -225,7 +225,6 @@ final class Configuration
     public function getIndexHash(): string
     {
         $hash = [];
-
         $hash[] = json_encode($this->getPrimaryKey());
         $hash[] = json_encode($this->getSearchableAttributes());
         $hash[] = json_encode($this->getFilterableAttributes());
@@ -233,7 +232,6 @@ final class Configuration
         $hash[] = json_encode($this->getSortableAttributes());
         $hash[] = json_encode($this->getLanguages());
         $hash[] = json_encode($this->getStopWords());
-
         $hash[] = $this->getTypoTolerance()->isDisabled() ? 'disabled' : 'enabled';
         $hash[] = $this->getTypoTolerance()->getAlphabetSize();
         $hash[] = $this->getTypoTolerance()->getIndexLength();
@@ -277,9 +275,7 @@ final class Configuration
 
     public function getProcessName(): string
     {
-        if (null === $this->processName) {
-            $this->processName = 'process-'.uniqid();
-        }
+        $this->processName ??= 'process-'.uniqid();
 
         return $this->processName;
     }
@@ -528,7 +524,6 @@ final class Configuration
 
         // Do not sort searchable attributes as their order is relevant for ranking
         // sort($searchableAttributes);
-
         $clone = clone $this;
         $clone->searchableAttributes = $searchableAttributes;
 

@@ -41,6 +41,7 @@ final class TypoToleranceTest extends TestCase
             8 => 2,
             3 => 1,
         ]);
+
         $typoTolerance = $typoTolerance->withEnabledForPrefixSearch(true);
 
         $this->assertSame(10, $typoTolerance->getAlphabetSize());

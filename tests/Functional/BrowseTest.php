@@ -83,6 +83,7 @@ final class BrowseTest extends TestCase
             ['sku' => 'a-1', 'stock' => 2],
             ['sku' => '7', 'stock' => 3],
         ]);
+
         $loupe->deleteDocument('a-1');
 
         $result = $loupe->browse(BrowseParameters::create()->withAttributesToRetrieve(['sku']));
@@ -92,6 +93,7 @@ final class BrowseTest extends TestCase
         $result = $loupe->browse(
             BrowseParameters::create()->withAttributesToRetrieve(['sku'])->withFilter('stock > 1'),
         );
+
         $this->assertSame([['sku' => '7']], $result->getHits());
         $this->assertSame(1, $result->getTotalHits());
     }
@@ -133,6 +135,7 @@ final class BrowseTest extends TestCase
                 'content' => 'dog',
             ];
         }
+
         $loupe->addDocuments($documents);
 
         $browseParameters = BrowseParameters::create()

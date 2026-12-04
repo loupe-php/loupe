@@ -130,6 +130,7 @@ class Searcher
         }
 
         $this->queryBuilder = $this->engine->getConnection()->createQueryBuilder();
+
         $this->filterBuilder = new FilterBuilder(
             $this->engine,
             $this,
@@ -198,6 +199,7 @@ class Searcher
 
             $this->addCTE(new Cte($aggregateCte, $columns, $this->createTermDocumentAggregateQuery($matchesCte)));
             $this->requireMatchesJoin();
+
             $this->queryBuilder->leftJoin(
                 self::CTE_MATCHES,
                 $aggregateCte,
@@ -212,6 +214,7 @@ class Searcher
     public function addFromMultiAttributesAndJoinMatches(QueryBuilder $qb, string $attribute): void
     {
         $multiDocumentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_MULTI_ATTRIBUTES_DOCUMENTS);
+
         $qb->from(
             IndexInfo::TABLE_NAME_MULTI_ATTRIBUTES_DOCUMENTS,
             $multiDocumentsAlias,
@@ -246,6 +249,7 @@ class Searcher
         }
 
         $documentAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS);
+
         $qb = $this->engine->getConnection()->createQueryBuilder()
             ->select($documentAlias.'._id AS document_id')
             ->addSelect(
@@ -300,12 +304,14 @@ class Searcher
         }
 
         $documentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS);
+
         $this->queryBuilder->innerJoin(
             $documentsAlias,
             self::CTE_MATCHES,
             self::CTE_MATCHES,
             \sprintf('%s._id = %s.document_id', $documentsAlias, self::CTE_MATCHES),
         );
+
         $this->matchesJoined = true;
         $this->resultConstrainedToMatches = true;
     }
@@ -481,10 +487,12 @@ class Searcher
     {
         $documentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS);
         $this->queryBuilder->select($documentsAlias.'._id')->from(IndexInfo::TABLE_NAME_DOCUMENTS, $documentsAlias);
+
         $this->searchDocuments($tokens);
         $this->filterDocuments($tokens);
         $this->prepareFacetOnlyCount();
         $this->addFacets();
+
         $result = $this->query()->fetchAssociative() ?: [];
 
         $searchResult = new SearchResult(
@@ -514,6 +522,7 @@ class Searcher
         }
 
         $this->ensureResultConstrainedToMatches();
+
         $distinct = $this->queryParameters instanceof SearchParameters ? $this->queryParameters->getDistinct() : null;
 
         if (null !== $distinct) {
@@ -528,6 +537,7 @@ class Searcher
         // Count matches directly when possible, otherwise count groups without loading document JSON or ordering hits.
         $countQuery = $this->queryBuilder->resetOrderBy();
         $countFrom = !$requiresDocumentCount && null === $distinct ? self::CTE_MATCHES : '('.$countQuery->getSQL().')';
+
         $this->queryBuilder = $this->engine->getConnection()->createQueryBuilder()
             ->select(\sprintf(
                 '(SELECT MIN(%d, COUNT(*)) FROM %s) AS totalHits',
@@ -593,11 +603,13 @@ class Searcher
 
             $countQb->select($facetAlias, $this->getFacetCountExpression($isMulti, $distinct));
             $countQb->groupBy($facetAlias);
+
             $this->addFacetCte(self::FACET_ALIAS_COUNT_PREFIX.$facet, $countQb);
 
             // MinMax facet for numeric fields
             if (null !== $minMaxQb) {
                 $minMaxQb->select(\sprintf('MIN(%s)', $facetAlias), \sprintf('MAX(%s)', $facetAlias));
+
                 $this->addFacetCte(self::FACET_ALIAS_MIN_MAX_PREFIX.$facet, $minMaxQb);
             }
         }
@@ -606,6 +618,7 @@ class Searcher
     private function addFacetCte(string $cteName, QueryBuilder $qb): void
     {
         $this->addCTE(new Cte($cteName, ['facet_group', 'facet_value'], $qb));
+
         $this->queryBuilder->addSelect(\sprintf("(SELECT GROUP_CONCAT(facet_group || ':' || facet_value) FROM %s) AS %s", $cteName, $cteName));
     }
 
@@ -621,6 +634,7 @@ class Searcher
             }
         } else {
             $documentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS);
+
             $qb->from(IndexInfo::TABLE_NAME_DOCUMENTS, $documentsAlias);
             $qb->innerJoin(
                 $documentsAlias,
@@ -677,6 +691,7 @@ class Searcher
     {
         $multiDocumentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_MULTI_ATTRIBUTES_DOCUMENTS);
         $documentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS);
+
         $qb->innerJoin(
             $multiDocumentsAlias,
             IndexInfo::TABLE_NAME_DOCUMENTS,
@@ -738,6 +753,7 @@ class Searcher
                 }
 
                 [$min, $max] = explode(':', (string) $value);
+
                 $facetStats[$attribute]['min'] = (float) $min;
                 $facetStats[$attribute]['max'] = (float) $max;
             }
@@ -776,6 +792,7 @@ class Searcher
             ->from($matchesCte, 'dm')
             ->groupBy('dm.document')
         ;
+
         $relevance = "group_concat(dm.position || ':' || dm.attribute || ':' || dm.typos)";
 
         if ($this->needsFoldingState()) {
@@ -794,6 +811,7 @@ class Searcher
             $source = $this->getSearchTokens()->count() < 2
                 ? 'SELECT document_id FROM '.self::CTE_MATCHES
                 : $this->filterBuilder->buildFrom();
+
             $qb->andWhere('dm.document IN ('.$source.')');
         }
 
@@ -822,6 +840,7 @@ class Searcher
             $cteSelectQb->addSelect($termsDocumentsAlias.'.start');
             $cteSelectQb->addSelect($termsDocumentsAlias.'.end');
         }
+
         $needsFoldingState = $this->needsFoldingState();
         $needsTypoCount = $this->needsTypoCount();
         $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_TERMS);
@@ -849,6 +868,7 @@ class Searcher
             // Use CROSS JOIN instead of INNER JOIN to pin join order and avoid full scans for common words like "his"
             $previousPhraseCte = $this->getCTENameForToken(self::CTE_TERM_DOCUMENT_MATCHES_PREFIX, $previousPhraseToken);
             $previousPhraseAlias = $previousPhraseCte.'_prev';
+
             $cteSelectQb->from(\sprintf(
                 '%s %s'
                 .' CROSS JOIN %s'
@@ -909,6 +929,7 @@ class Searcher
             $columns[] = 'start';
             $columns[] = 'end';
         }
+
         $columns[] = 'typos';
         if ($needsFoldingState) {
             $columns[] = 'exact_match';
@@ -946,6 +967,7 @@ class Searcher
 
         foreach ($tokenCollection->all() as $token) {
             $this->addTermDocumentMatchesCTE($token, $previousPhraseToken);
+
             $previousPhraseToken = $token->isPartOfPhrase() ? $token : null;
         }
     }
@@ -1179,9 +1201,11 @@ class Searcher
         }
 
         $conditions = $this->createTokenConditions($tokenCollection);
+
         $strategy = $this->queryParameters instanceof SearchParameters
             ? MatchingStrategy::from($this->queryParameters->getMatchingStrategy())
             : MatchingStrategy::Any;
+
         $positiveOperator = match ($strategy) {
             MatchingStrategy::All => ' AND ',
             MatchingStrategy::Any => ' OR ',
@@ -1199,6 +1223,7 @@ class Searcher
         }
 
         $documentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS);
+
         $qb = $this->engine->getConnection()->createQueryBuilder()
             ->select($documentsAlias.'._id AS document_id')
             ->from(IndexInfo::TABLE_NAME_DOCUMENTS, $documentsAlias)
@@ -1291,6 +1316,7 @@ class Searcher
     private function createStatesMatchWhere(array $states, string $table, string $term, int $levenshteinDistance, string $termColumnName): string
     {
         $where = [];
+
         /*
          * WHERE
          *     state IN (:states)
@@ -1307,6 +1333,7 @@ class Searcher
                 ->getAliasForTable($table),
             implode(',', $states),
         );
+
         $where[] = 'AND';
         $where[] = \sprintf(
             '%s.length >= %d',
@@ -1314,6 +1341,7 @@ class Searcher
                 ->getAliasForTable($table),
             mb_strlen($term, 'UTF-8') - 1,
         );
+
         $where[] = 'AND';
         $where[] = \sprintf(
             '%s.length <= %d',
@@ -1321,6 +1349,7 @@ class Searcher
                 ->getAliasForTable($table),
             mb_strlen($term, 'UTF-8') + 1,
         );
+
         $where[] = 'AND';
         $where[] = \sprintf(
             'loupe_max_levenshtein(%s, %s.%s, %d, %s)',
@@ -1337,6 +1366,7 @@ class Searcher
     private function createTermDocumentMatchesCTECondition(Token $token): string|null
     {
         $usePositionAwareMatches = $token->isPartOfPhrase();
+
         $cteName = $this->getCTENameForToken(
             $usePositionAwareMatches ? self::CTE_TERM_DOCUMENT_MATCHES_PREFIX : self::CTE_TERM_DOCUMENTS_PREFIX,
             $token,
@@ -1360,6 +1390,7 @@ class Searcher
     private function createTermMatchesSelect(string $term, bool $prefix, bool $disableTypoTolerance, bool $isLastToken, bool $prefixLikeOnly = false): string
     {
         $termsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_TERMS);
+
         $qb = $this->engine->getConnection()->createQueryBuilder();
         $qb->select($termsAlias.'.id', $termsAlias.'.term');
         $qb->from(IndexInfo::TABLE_NAME_TERMS, $termsAlias);
@@ -1418,6 +1449,7 @@ class Searcher
                 $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_TERMS),
                 $this->bindQueryParameter($term.'*'),
             );
+
             $where[] = ')';
         }
 
@@ -1511,6 +1543,7 @@ class Searcher
             if (!$this->hasCTE($cteName)) {
                 continue;
             }
+
             $unionParts[] = 'SELECT document FROM '.$cteName;
         }
 
@@ -1535,6 +1568,7 @@ class Searcher
     private function fetchHits(QueryBuilder $queryBuilder, string $documentsAlias, array $attributesToRetrieve): array
     {
         $primaryKey = $this->engine->getConfiguration()->getPrimaryKey();
+
         $primaryKeyExpression = [$primaryKey] === $attributesToRetrieve
             ? $this->primaryKeyExpression($documentsAlias, $primaryKey)
             : null;
@@ -1568,6 +1602,7 @@ class Searcher
     private function filterDocuments(TokenCollection $tokenCollection): void
     {
         $froms = [];
+
         $qbMatches = $this->engine->getConnection()->createQueryBuilder();
         $qbMatches->select('document_id');
 
@@ -1649,9 +1684,11 @@ class Searcher
         $searchableAttributes = ['*'] === $this->engine->getConfiguration()->getSearchableAttributes()
             ? array_keys($document)
             : $this->engine->getConfiguration()->getSearchableAttributes();
+
         $attributesToCrop = ['*'] === $this->queryParameters->getAttributesToCrop()
             ? array_keys($hit)
             : array_keys($this->queryParameters->getAttributesToCrop());
+
         $attributesToHighlight = ['*'] === $this->queryParameters->getAttributesToHighlight()
             ? $searchableAttributes
             : $this->queryParameters->getAttributesToHighlight();
@@ -1684,6 +1721,7 @@ class Searcher
 
                 foreach ($documentMatches as $documentMatch) {
                     [$attribute, $position, $start, $end] = explode(':', $documentMatch, 4);
+
                     $matchPositionInfo[$attribute][] = [
                         'position' => (int) $position,
                         'start' => (int) $start,
@@ -1856,6 +1894,7 @@ class Searcher
                     false => 'NOT MATERIALIZED ',
                     null => '',
                 };
+
                 $queryParts[] = \sprintf(
                     '%s (%s) AS %s(%s)',
                     $name,
@@ -1863,6 +1902,7 @@ class Searcher
                     $materializedHint,
                     $cte->getQuerySql(),
                 );
+
                 $queryParts[] = ',';
             }
 
@@ -1901,6 +1941,7 @@ class Searcher
         [$offset, $limit] = $this->resolveOffsetAndLimit();
 
         $documentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS);
+
         $queryBuilder = $this->engine->getConnection()->createQueryBuilder()
             ->from(IndexInfo::TABLE_NAME_DOCUMENTS, $documentsAlias)
             ->orderBy($documentsAlias.'._id', 'ASC')
@@ -1964,6 +2005,7 @@ class Searcher
     private function selectDocuments(): void
     {
         $documentsAlias = $this->engine->getIndexInfo()->getAliasForTable(IndexInfo::TABLE_NAME_DOCUMENTS);
+
         $this->queryBuilder
             ->addSelect($documentsAlias.'._id AS '.self::DOCUMENT_ID_ALIAS)
             ->addSelect($documentsAlias.'._document')

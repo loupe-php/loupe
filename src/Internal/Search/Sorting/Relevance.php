@@ -36,7 +36,6 @@ class Relevance extends AbstractSorter
     public function apply(Searcher $searcher, Engine $engine): void
     {
         $queryParameters = $searcher->getQueryParameters();
-
         $tokens = $searcher->getSearchTokens()->all();
 
         if (!\count($tokens) || !$queryParameters instanceof SearchParameters) {

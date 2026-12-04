@@ -25,6 +25,7 @@ final class DatabaseSizeCommand
         }
 
         $measurements = (new DatabaseSizeReporter($databasePath))->measure();
+
         $objects = [
             ['name' => 'Database file', 'type' => 'database', 'table' => '-', 'bytes' => $measurements['fileSize']],
             ['name' => 'Free pages', 'type' => 'free', 'table' => '-', 'bytes' => $measurements['freeSize']],

@@ -88,6 +88,7 @@ final class SearchParametersTest extends TestCase
     {
         $params = SearchParameters::create()->withQuery('test');
         $json = $params->toString();
+
         $parsed = SearchParameters::fromString($json);
 
         $this->assertSame($params->toArray(), $parsed->toArray());

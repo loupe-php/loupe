@@ -117,6 +117,7 @@ final class StateSetTest extends TestCase
                 'content' => 'Dog',
             ],
         ]);
+
         $engine->getConnection()->executeStatement(
             'CREATE TRIGGER prevent_state_set_rewrite BEFORE DELETE ON '.IndexInfo::TABLE_NAME_STATE_SET.
             " BEGIN SELECT RAISE(ABORT, 'State set must not be rewritten.'); END",
@@ -140,6 +141,7 @@ final class StateSetTest extends TestCase
     public function testStateSetIsNotPersistedWhenDocumentsAreUnchanged(): void
     {
         $engine = $this->createTestEngine();
+
         $documents = [
             [
                 'id' => 1,
@@ -264,7 +266,6 @@ final class StateSetTest extends TestCase
         sort($expected);
 
         $set = $engine->getStateSetIndex()->getStateSet();
-
         $all = $set->all();
         sort($all);
 
@@ -299,6 +300,7 @@ final class StateSetTest extends TestCase
         $connection = DriverManager::getConnection(
             (new DsnParser())->parse('pdo-sqlite://notused:inthis@case/'.$loupePath),
         );
+
         $ticketConnection = DriverManager::getConnection(
             (new DsnParser())->parse('pdo-sqlite://notused:inthis@case/'.$ticketPath),
         );

@@ -42,16 +42,21 @@ final class ConnectionTest extends TestCase
     public function testTermDocumentsOccurrenceKeyIsUnique(): void
     {
         $dir = $this->createTemporaryDirectory();
+
         $loupe = (new LoupeFactory())->create($dir, Configuration::create());
         $loupe->addDocument(['id' => 1, 'title' => 'The quick brown fox']);
 
         $connection = $this->createConnection($dir);
         $supportsWithoutRowid = IndexInfo::supportsWithoutRowid($connection);
         $indexName = $supportsWithoutRowid ? 'sqlite_autoindex_terms_documents_1' : IndexInfo::INDEX_NAME_TERMS_DOCUMENTS_SEARCH;
-        $index = $connection->fetchAssociative(\sprintf(
-            "SELECT `unique`, origin FROM pragma_index_list('%s') WHERE name = ?",
-            IndexInfo::TABLE_NAME_TERMS_DOCUMENTS,
-        ), [$indexName]);
+
+        $index = $connection->fetchAssociative(
+            \sprintf(
+                "SELECT `unique`, origin FROM pragma_index_list('%s') WHERE name = ?",
+                IndexInfo::TABLE_NAME_TERMS_DOCUMENTS,
+            ),
+            [$indexName],
+        );
 
         $this->assertSame(
             [
@@ -65,6 +70,7 @@ final class ConnectionTest extends TestCase
     public function testCompositeKeyRelationsUseWithoutRowidWhenSupported(): void
     {
         $dir = $this->createTemporaryDirectory();
+
         $loupe = (new LoupeFactory())->create($dir, Configuration::create());
         $loupe->addDocument(['id' => 1, 'title' => 'The quick brown fox']);
 

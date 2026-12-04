@@ -534,6 +534,7 @@ final class ParserTest extends TestCase
         $configuration = Configuration::create()
             ->withFilterableAttributes($filterableAttributes)
         ;
+
         $engine = $this->createMock(Engine::class);
         $engine
             ->method('getConfiguration')
