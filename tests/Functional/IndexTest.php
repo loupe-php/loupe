@@ -902,10 +902,12 @@ final class IndexTest extends TestCase
     public function testReindexWhenEngineVersionChangesReindexesIdenticalDocuments(): void
     {
         $dir = $this->createTemporaryDirectory();
+
         $configuration = Configuration::create()
             ->withLanguages(['fr'])
             ->withSearchableAttributes(['years'])
         ;
+
         $documents = [
             ['id' => 1, 'years' => ['2024', '10']],
         ];
