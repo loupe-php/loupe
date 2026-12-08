@@ -11,6 +11,7 @@ use Doctrine\DBAL\Exception\TableExistsException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Types\Types;
+use Loupe\Loupe\Exception\IndexException;
 use Loupe\Loupe\LoupeFactory;
 use Psr\Log\LoggerInterface;
 
@@ -29,6 +30,8 @@ class TicketHandler
 
     private const SLEEP_BETWEEN_TURNS = 2; // seconds
 
+    private const MAX_IDLE_SECONDS = 60;
+
     private int $currentTicket = 0;
 
     private int|null $failsafeObservedId = null;
@@ -42,6 +45,7 @@ class TicketHandler
     public function __construct(
         private readonly ConnectionPool $connectionPool,
         private readonly LoggerInterface $logger,
+        private readonly int $maxIdleSeconds = self::MAX_IDLE_SECONDS,
     ) {
         $this->installSignalHandlerOnce();
     }
@@ -59,13 +63,24 @@ class TicketHandler
         // Claim ticket if not already done - usually done beforehand (as early as possible in the process)
         $this->claimTicket();
 
+        $idleBudget = $this->maxIdleSeconds * 1_000_000_000;
+        $deadline = hrtime(true) + $idleBudget;
+        $lastHead = null;
         $i = 0;
 
-        while (true) {
+        while (hrtime(true) < $deadline) {
             ++$i;
             $this->log('Acquire loop: checking if it is my turn');
 
-            if ($this->isMyTurn()) {
+            $head = $this->getCurrentTicket();
+
+            // Keep waiting while earlier tickets are making progress
+            if ($head > $lastHead && $head <= $this->currentTicket) {
+                $lastHead = $head;
+                $deadline = hrtime(true) + $idleBudget;
+            }
+
+            if ($head === $this->currentTicket) {
                 try {
                     $this->log('Acquiring writer lock (BEGIN EXCLUSIVE)');
                     $this->beginExclusiveTransaction($this->connectionPool->loupeConnection);
@@ -91,6 +106,8 @@ class TicketHandler
                 $this->runFailsafe();
             }
         }
+
+        throw new IndexException(\sprintf('Timed out waiting for Loupe writer ticket %d after %d seconds without queue progress.', $this->currentTicket, $this->maxIdleSeconds));
     }
 
     public function claimTicket(): int
@@ -279,11 +296,6 @@ class TicketHandler
 
         pcntl_signal(SIGTERM, fn () => $this->cleanupAndExit(SIGTERM));
         pcntl_signal(SIGINT, fn () => $this->cleanupAndExit(SIGINT));
-    }
-
-    private function isMyTurn(): bool
-    {
-        return $this->getCurrentTicket() === $this->currentTicket;
     }
 
     private function isOtherWriterActive(): bool
