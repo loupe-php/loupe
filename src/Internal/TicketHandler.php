@@ -11,6 +11,7 @@ use Doctrine\DBAL\Exception\TableExistsException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Types\Types;
+use Loupe\Loupe\Exception\IndexException;
 use Loupe\Loupe\LoupeFactory;
 use Psr\Log\LoggerInterface;
 
@@ -65,7 +66,14 @@ class TicketHandler
             ++$i;
             $this->log('Acquire loop: checking if it is my turn');
 
-            if ($this->isMyTurn()) {
+            $head = $this->getCurrentTicket();
+
+            // The failsafe can remove our ticket while we prepare the write
+            if (null === $head || $head > $this->currentTicket) {
+                throw new IndexException(\sprintf('Loupe writer ticket %d is no longer in the queue.', $this->currentTicket));
+            }
+
+            if ($head === $this->currentTicket) {
                 try {
                     $this->log('Acquiring writer lock (BEGIN EXCLUSIVE)');
                     $this->beginExclusiveTransaction($this->connectionPool->loupeConnection);
@@ -279,11 +287,6 @@ class TicketHandler
 
         pcntl_signal(SIGTERM, fn () => $this->cleanupAndExit(SIGTERM));
         pcntl_signal(SIGINT, fn () => $this->cleanupAndExit(SIGINT));
-    }
-
-    private function isMyTurn(): bool
-    {
-        return $this->getCurrentTicket() === $this->currentTicket;
     }
 
     private function isOtherWriterActive(): bool
