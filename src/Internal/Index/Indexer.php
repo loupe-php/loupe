@@ -686,27 +686,18 @@ class Indexer
         $rowsByTerm = [];
 
         foreach ($documents->all() as $document) {
+            $documentId = $document->getInternalId();
+
             foreach ($document->getTerms() as $term) {
-                if (!isset($termsIdMapper[$term->getTerm()])) {
-                    throw new IndexException('Could not find term '.$term->getTerm().'. This should not happen.');
-                }
-
-                $rowsByTerm[$term->getTerm()][] = [$document->getInternalId(), $term->getAttribute(), $term->getPosition(), $term->getStart(), $term->getEnd(), $term->isVariant(), $termsIdMapper[$term->getTerm()]];
+                $termId = $termsIdMapper[$term->getTerm()] ?? throw new IndexException('Could not find term '.$term->getTerm().'. This should not happen.');
+                $rowsByTerm[$termId][] = [$documentId, $term->getAttribute(), $term->getPosition(), $term->getStart(), $term->getEnd(), $term->isVariant(), $termId];
             }
         }
 
-        $rows = [];
+        // Write relations in term ID order so SQLite can update its term-first indexes with minimal B-tree churn
+        ksort($rowsByTerm, SORT_NUMERIC);
 
-        // Keep relations grouped by term so SQLite can update its term-first indexes with minimal B-tree churn.
-        foreach ($rowsByTerm as $term => $termRows) {
-            foreach ($termRows as $row) {
-                $rows[] = $row;
-            }
-
-            unset($rowsByTerm[$term]);
-        }
-
-        return $rows;
+        return array_merge(...$rowsByTerm);
     }
 
     /**
