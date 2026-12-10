@@ -56,10 +56,7 @@ class Util
         return $data;
     }
 
-    /**
-     * @param array<mixed> $data
-     */
-    public static function encodeJson(array $data, int $flags = 0): string
+    public static function encodeJson(mixed $data, int $flags = 0): string
     {
         $json = json_encode($data, $flags);
 

@@ -5,17 +5,16 @@ declare(strict_types=1);
 namespace Loupe\Loupe\Internal\Index\BulkUpserter;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\ParameterType;
-use Doctrine\DBAL\Result;
 use Loupe\Loupe\Internal\Util;
 
 class BulkUpserter
 {
+    private const MAX_ROWS_PER_BATCH = 500;
+
     public function __construct(
         private readonly Connection $connection,
         private readonly BulkUpsertConfig $bulkUpsertConfig,
         private readonly int $variableLimit,
-        private readonly bool $jsonEachAvailable,
     ) {
     }
 
@@ -65,60 +64,112 @@ class BulkUpserter
     public function execute(): array
     {
         $updateColumns = array_values(array_diff($this->bulkUpsertConfig->getRowColumns(), $this->bulkUpsertConfig->getUniqueColumns()));
-        $chunkSize = max((int) round($this->variableLimit / \count($this->bulkUpsertConfig->getRowColumns()), 0, PHP_ROUND_HALF_DOWN), 1);
+
         $results = [];
 
-        foreach (Util::arrayChunk($this->bulkUpsertConfig->getRows(), $chunkSize) as $chunk) {
+        foreach ($this->valueBatches() as [$tuples, $parameters]) {
             // Modern path: INSERT .. ON CONFLICT .. DO UPDATE [RETURNING]
-            $results = [...$results, ...$this->executeModern($chunk, $updateColumns)];
-
-            // Depending on the version, we could introduce fallback solutions here
+            $results = [...$results, ...$this->executeModern($tuples, $parameters, $updateColumns)];
         }
 
         return $results;
     }
 
     /**
-     * @param array<array<int, mixed>>         $rows
-     * @param array<int<0, max>|string, mixed> $parameters
+     * @return \Generator<int, array{string, list<string>}>
      */
-    private function buildRowsClause(array $rows, array &$parameters): string
+    private function valueBatches(): \Generator
     {
-        if ($this->jsonEachAvailable) {
-            $parameters[] = Util::encodeJson($this->normalizeRows($rows));
+        $rows = $this->bulkUpsertConfig->getRows();
+        $offset = 0;
+        $rowCount = \count($rows);
 
-            return \sprintf(
-                'SELECT %s FROM json_each(?) WHERE true',
-                implode(', ', $this->jsonExtractColumns()),
-            );
+        while ($offset < $rowCount) {
+            $tuples = [];
+            $bindings = [];
+
+            do {
+                $bindingCount = \count($bindings);
+                $tuple = $this->valueTuple($rows[$offset], $bindings, [] === $tuples);
+
+                if (null === $tuple) {
+                    // Retry this row in the next batch and discard its partial bindings
+                    $bindings = \array_slice($bindings, 0, $bindingCount, true);
+                    break;
+                }
+
+                $tuples[] = $tuple;
+                ++$offset;
+            } while ($offset < $rowCount && \count($tuples) < self::MAX_ROWS_PER_BATCH);
+
+            // PHP converts canonical integer strings used as array keys to integers
+            yield [implode(',', $tuples), array_map(strval(...), array_keys($bindings))];
         }
-
-        $columnKeys = array_keys($this->bulkUpsertConfig->getRowColumns());
-        $columnsCount = \count($columnKeys);
-        $tuples = [];
-
-        foreach ($rows as $row) {
-            foreach ($columnKeys as $columnKey) {
-                $parameters[] = $row[$columnKey] ?? null;
-            }
-
-            $tuples[] = '('.implode(',', array_fill(0, $columnsCount, '?')).')';
-        }
-
-        return 'VALUES '.implode(',', $tuples);
     }
 
     /**
-     * @param array<array<int, mixed>> $rows
-     * @param array<string>            $updateColumns
+     * @param array<int, mixed>         $row
+     * @param array<int|string, string> $bindings
+     */
+    private function valueTuple(array $row, array &$bindings, bool $firstRow): string|null
+    {
+        $columns = $this->bulkUpsertConfig->getRowColumns();
+
+        if (!array_is_list($row) || \count($row) !== \count($columns)) {
+            $row = array_map(static fn (int $column): mixed => $row[$column] ?? null, array_keys($columns));
+        }
+
+        // Keep integers in place and share a binding for each distinct string in the batch
+        foreach ($row as $column => $value) {
+            if (\is_object($value)) {
+                $value = json_decode(Util::encodeJson($value));
+                $row[$column] = $value;
+            }
+
+            if (\is_int($value)) {
+                continue;
+            }
+
+            if (\is_bool($value)) {
+                $row[$column] = (int) $value;
+                continue;
+            }
+
+            if (null === $value || \is_float($value)) {
+                $row[$column] = Util::encodeJson($value);
+                continue;
+            }
+
+            $text = \is_string($value) ? $value : Util::encodeJson($value);
+
+            if (!isset($bindings[$text])) {
+                if (\count($bindings) === $this->variableLimit) {
+                    if (!$firstRow) {
+                        return null;
+                    }
+
+                    // A single wide row cannot be split. Hex preserves arbitrary text, including NUL bytes
+                    $row[$column] = "CAST(X'".bin2hex($text)."' AS TEXT)";
+                    continue;
+                }
+
+                $bindings[$text] = '?'.(\count($bindings) + 1);
+            }
+
+            $row[$column] = $bindings[$text];
+        }
+
+        return '('.implode(',', $row).')';
+    }
+
+    /**
+     * @param list<string>  $parameters
+     * @param array<string> $updateColumns
      *
      * @return array<mixed>
      */
-    private function executeModern(array $rows, array $updateColumns): array
+    private function executeModern(string $tuples, array $parameters, array $updateColumns): array
     {
-        $parameters = [];
-        $rowsClause = $this->buildRowsClause($rows, $parameters);
-
         $conflictMode = $this->bulkUpsertConfig->getConflictMode();
         $returningColumns = $this->bulkUpsertConfig->getReturningColumns();
 
@@ -130,10 +181,10 @@ class BulkUpserter
         }
 
         $sql = \sprintf(
-            'INSERT INTO %s (%s) %s ON CONFLICT (%s) DO ',
+            'INSERT INTO %s (%s) VALUES %s ON CONFLICT (%s) DO ',
             $this->bulkUpsertConfig->getTable(),
             implode(', ', $this->bulkUpsertConfig->getRowColumns()),
-            $rowsClause,
+            $tuples,
             implode(', ', $this->bulkUpsertConfig->getUniqueColumns()),
         );
 
@@ -152,87 +203,14 @@ class BulkUpserter
         }
 
         if ([] === $returningColumns) {
-            $this->executeStatement($sql, $parameters);
+            $this->connection->executeStatement($sql, $parameters);
 
             return [];
         }
 
         $sql .= ' RETURNING '.implode(', ', $this->bulkUpsertConfig->getReturningColumns());
 
-        return $this->executeQuery($sql, $parameters)->fetchAllAssociative();
-    }
-
-    /**
-     * @param array<int<0, max>|string, mixed> $parameters $parameters
-     */
-    private function executeQuery(string $sql, array $parameters): Result
-    {
-        return $this->connection->executeQuery($sql, $parameters, $this->extractDbalTypes($parameters));
-    }
-
-    /**
-     * @param array<int<0, max>|string, mixed> $parameters
-     */
-    private function executeStatement(string $sql, array $parameters): int|string
-    {
-        return $this->connection->executeStatement($sql, $parameters, $this->extractDbalTypes($parameters));
-    }
-
-    /**
-     * @param array<int<0, max>|string, mixed> $parameters
-     *
-     * @return array<int<0, max>|string, ParameterType>
-     */
-    private function extractDbalTypes(array $parameters): array
-    {
-        $types = [];
-
-        foreach ($parameters as $k => $v) {
-            $types[$k] = match (\gettype($v)) {
-                'boolean' => ParameterType::BOOLEAN,
-                'integer' => ParameterType::INTEGER,
-                default => ParameterType::STRING,
-            };
-        }
-
-        return $types;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function jsonExtractColumns(): array
-    {
-        $columns = [];
-
-        for ($column = 0; $column < \count($this->bulkUpsertConfig->getRowColumns()); ++$column) {
-            $columns[] = \sprintf("json_extract(value, '$[%d]')", $column);
-        }
-
-        return $columns;
-    }
-
-    /**
-     * @param array<array<int, mixed>> $rows
-     *
-     * @return list<list<mixed>>
-     */
-    private function normalizeRows(array $rows): array
-    {
-        $columnKeys = array_keys($this->bulkUpsertConfig->getRowColumns());
-        $normalizedRows = [];
-
-        foreach ($rows as $row) {
-            $normalizedRow = [];
-
-            foreach ($columnKeys as $columnKey) {
-                $normalizedRow[] = $row[$columnKey] ?? null;
-            }
-
-            $normalizedRows[] = $normalizedRow;
-        }
-
-        return $normalizedRows;
+        return $this->connection->executeQuery($sql, $parameters)->fetchAllAssociative();
     }
 
     /**
