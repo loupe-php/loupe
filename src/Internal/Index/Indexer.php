@@ -78,6 +78,80 @@ class Indexer
         $this->addDocumentsFromArray($documents);
     }
 
+    /**
+     * @param list<array<string, mixed>> $documents
+     */
+    public function replaceDocuments(array $documents): void
+    {
+        // Keep the comparison and the write in the same writer transaction.
+        $this->ticketHandler->acquire();
+
+        if ([] === $documents) {
+            $this->deleteAllDocuments();
+
+            return;
+        }
+
+        $staleIds = $this->findStaleDocumentIds($documents);
+
+        if (null === $staleIds) {
+            $this->deleteAllDocuments();
+        } elseif ([] !== $staleIds) {
+            $this->deleteDocumentsByUserId($staleIds);
+        }
+
+        $this->addDocumentsFromArray($documents);
+    }
+
+    /**
+     * Return null when retaining existing rows would change their order in the replacement.
+     *
+     * @param non-empty-list<array<string, mixed>> $documents
+     *
+     * @return list<string>|null
+     */
+    private function findStaleDocumentIds(array $documents): array|null
+    {
+        $configuration = $this->engine->getConfiguration();
+        if ($this->engine->getIndexInfo()->needsSetup() || $this->engine->needsReindex()) {
+            return null;
+        }
+
+        // Document hashes cover stored fields only. An omitted indexed field can change alone.
+        if (['*'] !== $configuration->getDisplayedAttributes()) {
+            return null;
+        }
+
+        $existing = $this->engine->getConnection()->fetchFirstColumn(
+            \sprintf('SELECT _user_id FROM %s ORDER BY _id', IndexInfo::TABLE_NAME_DOCUMENTS),
+        );
+
+        $primaryKey = $configuration->getPrimaryKey();
+        $requested = array_map(static fn (array $document): string => (string) ($document[$primaryKey] ?? ''), $documents);
+        if ($existing === $requested) {
+            return [];
+        }
+
+        $keys = array_fill_keys($requested, true);
+        if (\count($keys) !== \count($requested)) {
+            return null;
+        }
+
+        $retained = [];
+        $stale = [];
+
+        foreach ($existing as $id) {
+            if (isset($keys[$id])) {
+                $retained[] = $id;
+            } else {
+                $stale[] = $id;
+            }
+        }
+
+        // New rows receive later SQLite IDs. Reuse existing rows when they still form the prefix.
+        return [] !== $retained && $retained === \array_slice($requested, 0, \count($retained)) ? $stale : null;
+    }
+
     public function deleteAllDocuments(): void
     {
         if ($this->engine->getIndexInfo()->needsSetup()) {
@@ -107,9 +181,19 @@ class Indexer
             return $this;
         }
 
+        $this->deleteDocumentsByUserId(LoupeTypes::convertToArrayOfStrings($ids));
+
+        return $this;
+    }
+
+    /**
+     * @param array<string> $userIds
+     */
+    private function deleteDocumentsByUserId(array $userIds): void
+    {
         $this->recordChange(
-            function () use ($ids): void {
-                foreach (Util::arrayChunk(LoupeTypes::convertToArrayOfStrings($ids), self::MAX_IDS_PER_QUERY) as $chunk) {
+            function () use ($userIds): void {
+                foreach (Util::arrayChunk($userIds, self::MAX_IDS_PER_QUERY) as $chunk) {
                     $documentIds = $this->engine->getConnection()
                         ->executeQuery(
                             \sprintf('SELECT _id FROM %s WHERE _user_id IN(:ids)', IndexInfo::TABLE_NAME_DOCUMENTS),
@@ -135,8 +219,6 @@ class Indexer
         );
 
         $this->commitChanges();
-
-        return $this;
     }
 
     public function recordChange(callable $change): void

@@ -6,6 +6,7 @@ namespace Loupe\Loupe\Tests\Functional;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Loupe\Loupe\BrowseParameters;
 use Loupe\Loupe\Config\TypoTolerance;
 use Loupe\Loupe\Configuration;
 use Loupe\Loupe\Exception\InvalidDocumentException;
@@ -895,6 +896,116 @@ final class IndexTest extends TestCase
         $this->assertNotSame([], $this->getOrphanCleanupStatementsDuring($logger, static fn () => $loupe->addDocuments($documents)));
         $this->assertSame(0, $loupe->search(SearchParameters::create()->withQuery('maier'))->getTotalHits());
         $this->assertSame(1, $loupe->search(SearchParameters::create()->withQuery('schmidt'))->getTotalHits());
+    }
+
+    public function testReplacingAnUnchangedCorpusSkipsOrphanCleanup(): void
+    {
+        $logger = new InMemoryLogger();
+        $loupe = $this->createLoupe(
+            Configuration::create()
+                ->withSearchableAttributes(['firstname', 'lastname'])
+                ->withLogger($logger),
+        );
+        $documents = [self::getSandraDocument(), self::getUtaDocument()];
+
+        $loupe->replaceDocuments($documents);
+
+        $this->assertSame([], $this->getOrphanCleanupStatementsDuring($logger, static fn () => $loupe->replaceDocuments($documents)));
+
+        $documents[0]['lastname'] = 'Schmidt';
+        $loupe->replaceDocuments($documents);
+
+        $this->assertSame(2, $loupe->countDocuments());
+        $this->assertSame(0, $loupe->search(SearchParameters::create()->withQuery('maier'))->getTotalHits());
+        $this->assertSame(1, $loupe->search(SearchParameters::create()->withQuery('schmidt'))->getTotalHits());
+    }
+
+    public function testReplacingTheIndexedCorpusAppliesMembershipAndOrderChanges(): void
+    {
+        $loupe = $this->createLoupe(Configuration::create());
+        $alice = ['id' => 1, 'name' => 'Alice'];
+        $bob = ['id' => 2, 'name' => 'Bob'];
+        $chloe = ['id' => 3, 'name' => 'Chloe'];
+
+        $loupe->replaceDocuments([$alice, $bob]);
+        $loupe->replaceDocuments([$chloe, $alice]);
+        $this->assertNull($loupe->getDocument(2));
+        $this->assertSame([$chloe, $alice], $loupe->browse(BrowseParameters::create())->getHits());
+
+        $loupe->replaceDocuments([$alice, $chloe]);
+        $this->assertSame([$alice, $chloe], $loupe->browse(BrowseParameters::create())->getHits());
+
+        $loupe->replaceDocuments([]);
+        $this->assertSame(0, $loupe->countDocuments());
+    }
+
+    public function testReplacingAListingCanAppendAndRemoveWhileReusingRows(): void
+    {
+        $logger = new InMemoryLogger();
+        $loupe = $this->createLoupe(Configuration::create()->withLogger($logger));
+        $alice = ['id' => 'alice', 'name' => 'Alice'];
+        $bob = ['id' => LoupeTypes::VALUE_EMPTY, 'name' => 'Bob'];
+        $chloe = ['id' => 'chloe', 'name' => 'Chloe'];
+
+        $loupe->replaceDocuments([$alice, $bob]);
+        $offset = \count($logger->getRecords());
+
+        $loupe->replaceDocuments([$alice, $bob, $chloe]);
+        $loupe->replaceDocuments([$alice, $chloe]);
+
+        $this->assertSame([$alice, $chloe], $loupe->browse(BrowseParameters::create())->getHits());
+        $sql = array_column(array_column(\array_slice($logger->getRecords(), $offset), 'context'), 'sql');
+        $this->assertNotContains('DELETE FROM documents', $sql);
+    }
+
+    public function testReplacingACorpusIndexesChangesToUndisplayedAttributes(): void
+    {
+        $loupe = $this->createLoupe(
+            Configuration::create()
+                ->withSearchableAttributes(['content'])
+                ->withDisplayedAttributes(['id']),
+        );
+
+        $loupe->replaceDocuments([['id' => 1, 'content' => 'previous']]);
+        $loupe->replaceDocuments([['id' => 1, 'content' => 'future']]);
+
+        $this->assertSame(0, $loupe->search(SearchParameters::create()->withQuery('previous'))->getTotalHits());
+        $this->assertSame(1, $loupe->search(SearchParameters::create()->withQuery('future'))->getTotalHits());
+    }
+
+    public function testReplacingTheSameCorpusAppliesIndexConfigurationChanges(): void
+    {
+        $dir = $this->createTemporaryDirectory();
+        $documents = [self::getSandraDocument()];
+        $initial = $this->createLoupe(Configuration::create()->withSearchableAttributes(['firstname']), $dir);
+        $initial->replaceDocuments($documents);
+
+        $changed = $this->createLoupe(Configuration::create()->withSearchableAttributes(['lastname']), $dir);
+        $this->assertTrue($changed->needsReindex());
+        $changed->replaceDocuments($documents);
+
+        $this->assertFalse($changed->needsReindex());
+        $this->assertSame(0, $changed->search(SearchParameters::create()->withQuery('Sandra'))->getTotalHits());
+        $this->assertSame(1, $changed->search(SearchParameters::create()->withQuery('Maier'))->getTotalHits());
+    }
+
+    public function testFailingToReplaceACorpusKeepsThePreviousIndex(): void
+    {
+        $loupe = $this->createLoupe(Configuration::create()->withFilterableAttributes(['score']));
+        $old = ['id' => 1, 'title' => 'previous', 'score' => 42];
+        $loupe->addDocument($old);
+
+        try {
+            $loupe->replaceDocuments([
+                ['id' => 2, 'title' => 'future', 'score' => 43],
+                ['id' => 3, 'title' => 'invalid', 'score' => [1, 2]],
+            ]);
+            $this->fail('Invalid documents must fail before changing the indexed corpus.');
+        } catch (InvalidDocumentException) {
+            $this->assertSame(1, $loupe->countDocuments());
+            $this->assertSame($old, $loupe->getDocument(1));
+            $this->assertSame(1, $loupe->search(SearchParameters::create()->withQuery('previous'))->getTotalHits());
+        }
     }
 
     public function testReindex(): void
