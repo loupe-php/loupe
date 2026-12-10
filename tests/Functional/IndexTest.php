@@ -747,6 +747,30 @@ final class IndexTest extends TestCase
         $this->assertNoOrphans($connection);
     }
 
+    public function testTermOccurrencesKeepTheirAttributesAcrossInsertChunks(): void
+    {
+        $tempDir = $this->createTemporaryDirectory();
+        $loupe = $this->createLoupe(Configuration::create()->withLanguages(['en']), $tempDir);
+        $document = ['id' => 1];
+        $expected = [];
+
+        for ($i = 0; $i < 12; ++$i) {
+            $attribute = 'field'.$i;
+            $expected[$attribute] = 50 + $i;
+            $document[$attribute] = str_repeat('piano ', $expected[$attribute]);
+        }
+
+        $loupe->addDocument($document);
+
+        $counts = self::connectToDatabase($tempDir)->fetchAllKeyValue(
+            "SELECT attribute, COUNT(*) FROM terms_documents JOIN terms ON terms.id = terms_documents.term WHERE terms.term = 'piano' GROUP BY attribute",
+        );
+
+        ksort($expected);
+        ksort($counts);
+        $this->assertSame($expected, $counts);
+    }
+
     public function testOrphanedTermsAndPrefixesAreRemoved(): void
     {
         $tempDir = $this->createTemporaryDirectory();
