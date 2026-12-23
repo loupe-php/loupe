@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Loupe\Loupe\Tests\Benchmark;
 
 use Loupe\Loupe\Loupe;
+use Loupe\Loupe\LoupeFactory;
 use Loupe\Loupe\SearchParameters;
 use PhpBench\Attributes\BeforeClassMethods;
 use PhpBench\Attributes\BeforeMethods;
@@ -17,6 +18,7 @@ use PhpBench\Attributes\Warmup;
 
 /**
  * @phpstan-type FacetQueryParams array{query: string, facets: list<string>, filter?: string, distinct?: string, rankingScoreThreshold?: float}
+ * @phpstan-type TokenCountParams array{query: string, matchingStrategy?: string, filter?: string, attributesToHighlight?: list<string>}
  */
 #[BeforeClassMethods('setUpClass')]
 #[BeforeMethods('setUp')]
@@ -37,6 +39,58 @@ class SearchBench extends AbstractBench
     public function setUpSmallIndex(): void
     {
         $this->loupe = self::loupe(self::smallSearchIndexPath());
+    }
+
+    public function setUpExtendedTokenLimit(): void
+    {
+        $this->loupe = (new LoupeFactory())->create(self::searchIndexPath(), self::configuration()->withMaxQueryTokens(30));
+    }
+
+    /**
+     * @param TokenCountParams $params
+     */
+    #[BeforeMethods('setUpExtendedTokenLimit')]
+    #[ParamProviders('provideTokenCounts')]
+    public function benchQueryByTokenCount(array $params): void
+    {
+        $this->loupe->search(SearchParameters::fromArray($params));
+    }
+
+    /**
+     * @return \Generator<string, TokenCountParams>
+     */
+    public function provideTokenCounts(): \Generator
+    {
+        // Use prefixes of the same movie overview on both sides of each plan change
+        $words = explode(' ', 'Princess Leia is captured and held hostage by the evil Imperial forces in');
+        $formatted = ['filter' => 'release_date < 0', 'attributesToHighlight' => ['overview']];
+
+        foreach ([4, 5, 6, 10, 13] as $count) {
+            $query = implode(' ', \array_slice($words, 0, $count));
+
+            yield 'any '.$count => ['query' => $query];
+
+            if ($count <= 6) {
+                yield 'filtered highlights '.$count => ['query' => $query, ...$formatted];
+            }
+        }
+
+        foreach ([9, 10, 11, 13] as $count) {
+            $query = implode(' ', \array_slice($words, 0, $count));
+
+            yield 'all '.$count => ['query' => $query, 'matchingStrategy' => 'all'];
+            yield 'phrase '.$count => ['query' => '"'.$query.'"'];
+        }
+
+        $common = 'the world and his family are in love with a young woman';
+        $rare = 'anakin skywalker tattooine deathstar jedi force lightsaber kenobi princess galactic empire';
+
+        yield 'common terms 12' => ['query' => $common];
+        yield 'rare terms 11' => ['query' => $rare];
+        yield 'common phrase 12' => ['query' => '"'.$common.'"'];
+        yield 'rare phrase 11' => ['query' => '"'.$rare.'"'];
+        yield 'filtered highlights 12' => ['query' => $common, ...$formatted];
+        yield 'any 30' => ['query' => $common.' '.$rare.' on the other side of town today'];
     }
 
     public function benchExactQueryWithFacets(): void

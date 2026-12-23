@@ -45,11 +45,11 @@ class Relevance extends AbstractSorter
         $relevances = [];
 
         foreach ($tokens as $token) {
-            $cteName = $searcher->addTermDocumentAggregateCTE($token);
+            $relevance = $searcher->getTokenQuery()->aggregateColumn($token, 'relevance');
 
             // Could be that the token is not being searched for, as it might be a stop word
-            if (null !== $cteName) {
-                $relevances[] = 'COALESCE('.$cteName.".relevance, '0')";
+            if (null !== $relevance) {
+                $relevances[] = 'COALESCE('.$relevance.", '0')";
             }
         }
 

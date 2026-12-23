@@ -2307,6 +2307,195 @@ final class SearchTest extends TestCase
         );
     }
 
+    /**
+     * @return iterable<string, array{int, bool}>
+     */
+    public static function longQueryProvider(): iterable
+    {
+        foreach ([10, 11, 12, 13, 30] as $count) {
+            yield 'quoted '.$count => [$count, true];
+            yield 'unquoted '.$count => [$count, false];
+        }
+    }
+
+    #[DataProvider('longQueryProvider')]
+    public function testLongQuery(int $count, bool $quoted): void
+    {
+        $loupe = $this->createLoupe(Configuration::create()->withMaxQueryTokens(30));
+        $words = explode(' ', 'Only the first byte will be assigned to the string offset when writing multiple characters into a single position during this operation inside our sample application running on another machine');
+        $prefix = implode(' ', \array_slice($words, 0, $count - 1));
+        $content = $prefix.' '.$words[$count - 1];
+
+        $loupe->addDocuments([
+            ['id' => 'a', 'content' => $content],
+            ['id' => 'b', 'content' => $prefix.' at another '.$words[$count - 1]],
+            ['id' => 'c', 'content' => $prefix],
+        ]);
+
+        $result = $loupe->search(SearchParameters::create()
+            ->withQuery($quoted ? '"'.$content.'"' : $content)
+            ->withMatchingStrategy('all'));
+
+        $this->assertSame($quoted ? ['a'] : ['a', 'b'], array_column($result->getHits(), 'id'));
+    }
+
+    public function testPhraseWithFacetsAtDefaultTokenLimit(): void
+    {
+        $loupe = $this->createLoupe(Configuration::create()->withFilterableAttributes(['category']));
+        $content = 'red blue green black white brown orange pink purple yellow';
+        $loupe->addDocument(['id' => 1, 'content' => $content, 'category' => 'colors']);
+
+        $result = $loupe->search(SearchParameters::create()
+            ->withQuery('"'.$content.'"')
+            ->withFacets(['category']));
+
+        $this->assertSame(['category' => ['colors' => 1]], $result->getFacetDistribution());
+    }
+
+    public function testLongQueryWithFacets(): void
+    {
+        $configuration = Configuration::create()
+            ->withMaxQueryTokens(65)
+            ->withFilterableAttributes(['category'])
+        ;
+
+        $loupe = $this->createLoupe($configuration);
+        $content = implode(' ', array_map(static fn (int $i) => 'example'.$i, range(1, 65)));
+
+        $loupe->addDocuments([
+            ['id' => 1, 'content' => $content, 'category' => 'one'],
+            ['id' => 2, 'content' => $content, 'category' => 'two'],
+        ]);
+
+        $parameters = SearchParameters::create()
+            ->withMatchingStrategy('all')
+            ->withFilter("category = 'one'")
+            ->withAttributesToHighlight(['content'])
+            ->withFacets(['category'])
+        ;
+
+        foreach ([$content, '"'.$content.'"'] as $query) {
+            $result = $loupe->search($parameters->withQuery($query));
+            $this->assertSame([1], array_column($result->getHits(), 'id'));
+            $this->assertStringContainsString('example65</em>', (string) $result->getHits()[0]['_formatted']['content']);
+            $this->assertSame(['category' => ['one' => 1]], $result->getFacetDistribution());
+        }
+    }
+
+    public function testLongPhraseWithOtherTerms(): void
+    {
+        $loupe = $this->createLoupe(Configuration::create()->withMaxQueryTokens(30));
+        $phrase = 'Only the first byte will be assigned to the string offset';
+
+        $loupe->addDocuments([
+            ['id' => 'a', 'content' => $phrase],
+            ['id' => 'b', 'content' => 'warning Only the first byte will be assigned to the string at another offset'],
+            ['id' => 'c', 'content' => 'warning '.$phrase],
+        ]);
+
+        $parameters = SearchParameters::create()
+            ->withQuery('warning "'.$phrase.'"')
+            ->withMatchingStrategy('any')
+            ->withAttributesToHighlight(['content'])
+            ->withShowRankingScore(true)
+            ->withHitsPerPage(1)
+        ;
+
+        $first = $loupe->search($parameters);
+        $second = $loupe->search($parameters->withPage(2));
+
+        $this->assertSame(3, $first->getTotalHits());
+        $this->assertSame('c', $first->getHits()[0]['id']);
+        $this->assertSame('<em>warning '.$phrase.'</em>', $first->getHits()[0]['_formatted']['content']);
+        $this->assertGreaterThan($second->getHits()[0]['_rankingScore'], $first->getHits()[0]['_rankingScore']);
+        $this->assertNotSame('c', $second->getHits()[0]['id']);
+
+        $negative = $loupe->search($parameters->withQuery('warning -"'.$phrase.'"'));
+        $this->assertSame(1, $negative->getTotalHits());
+        $this->assertSame('b', $negative->getHits()[0]['id']);
+    }
+
+    public function testLongQueryPhraseGroupsAndAttributeBoundaries(): void
+    {
+        $configuration = Configuration::create()
+            ->withMaxQueryTokens(30)
+            ->withSearchableAttributes(['title', 'body'])
+        ;
+
+        $loupe = $this->createLoupe($configuration);
+        $first = 'red blue red blue red blue';
+        $second = 'orange yellow green purple black white';
+
+        $loupe->addDocuments([
+            ['id' => 1, 'title' => $first, 'body' => $second],
+            ['id' => 2, 'title' => 'red blue red blue red', 'body' => 'blue '.$second],
+            ['id' => 3, 'title' => $first, 'body' => 'orange yellow green purple black and white'],
+        ]);
+
+        $parameters = SearchParameters::create()->withQuery('"'.$first.'" "'.$second.'"')->withMatchingStrategy('all');
+        $this->assertSame([1], array_column($loupe->search($parameters)->getHits(), 'id'));
+
+        $negative = $parameters->withQuery('-"'.$first.'" -"'.$second.'"');
+        $this->assertSame([], $loupe->search($negative)->getHits());
+        $this->assertSame([2], array_column($loupe->search($negative->withAttributesToSearchOn(['title']))->getHits(), 'id'));
+    }
+
+    public function testLongQueryLimitsCandidatesPerToken(): void
+    {
+        $configuration = Configuration::create()
+            ->withMaxQueryTokens(30)
+            ->withMaxTotalHits(2)
+            ->withSearchableAttributes(['title', 'body'])
+            ->withTypoTolerance(TypoTolerance::disabled())
+        ;
+
+        $loupe = $this->createLoupe($configuration);
+        $query = 'red blue green black white brown orange pink purple yellow violet';
+
+        $loupe->addDocuments([
+            ['id' => 1, 'title' => $query, 'body' => 'red'],
+            ['id' => 2, 'title' => '', 'body' => $query],
+            ['id' => 3, 'title' => '', 'body' => $query],
+        ]);
+
+        $parameters = SearchParameters::create()
+            ->withQuery($query)
+            ->withMatchingStrategy('all')
+            ->withAttributesToSearchOn(['body'])
+        ;
+
+        $this->assertSame([2], array_column($loupe->search($parameters)->getHits(), 'id'));
+    }
+
+    public function testLongQueryUsesVariantsAndPrefixAfterStopWordRemoval(): void
+    {
+        $configuration = Configuration::create()
+            ->withMaxQueryTokens(30)
+            ->withLanguages(['en'])
+            ->withStopWords(['the'])
+            ->withTypoTolerance(TypoTolerance::create()->withEnabledForPrefixSearch(true))
+        ;
+
+        $loupe = $this->createLoupe($configuration);
+        $prefix = 'red green blue black white yellow brown purple';
+
+        $loupe->addDocuments([
+            ['id' => 1, 'content' => $prefix.' jumping cats café music'],
+            ['id' => 2, 'content' => $prefix.' jumping cats café dance'],
+        ]);
+
+        $parameters = SearchParameters::create()
+            ->withQuery('the '.$prefix.' jumps cats cafe mus')
+            ->withMatchingStrategy('all')
+            ->withShowMatchesPosition(true)
+            ->withAttributesToHighlight(['content'])
+        ;
+
+        $result = $loupe->search($parameters);
+        $this->assertSame([1], array_column($result->getHits(), 'id'));
+        $this->assertArrayHasKey('content', $result->getHits()[0]['_matchesPosition']);
+    }
+
     public function testSearchAtMaximumQueryTokens(): void
     {
         $configuration = Configuration::create()
@@ -4730,20 +4919,60 @@ final class SearchTest extends TestCase
         $loupe = $this->setupLoupeForFacetOnlySearch(Configuration::create()->withLogger($logger));
         $loupe->search(SearchParameters::create()->withQuery('alpha beta')->withLimit(0)->withFacets(['category'])->withAttributesToHighlight(['title'])->withShowMatchesPosition(true));
 
+        $searchSql = $this->getSearchSql($logger);
+        $this->assertStringNotContainsString('loupe_relevance(', $searchSql);
+        $this->assertStringNotContainsString('_cte_term_document_positions_', $searchSql);
+        $this->assertStringNotContainsString('._document', $searchSql);
+        $this->assertStringNotContainsString('ORDER BY', $searchSql);
+    }
+
+    /**
+     * @return iterable<string, array{SearchParameters, bool}>
+     */
+    public static function tokenQueryProvider(): iterable
+    {
+        $any = SearchParameters::create();
+        $all = $any->withMatchingStrategy('all');
+
+        $nine = 'one two three four five six seven eight nine';
+
+        yield 'any below cutoff' => [$any->withQuery('one two three four'), false];
+        yield 'any at cutoff' => [$any->withQuery('one two three four five'), true];
+        yield 'all below cutoff' => [$all->withQuery($nine), false];
+        yield 'all at cutoff' => [$all->withQuery($nine.' ten'), true];
+        yield 'phrase below cutoff' => [$any->withQuery('"'.$nine.'"'), false];
+        yield 'phrase at cutoff' => [$any->withQuery('"'.$nine.' ten"'), true];
+        yield 'mixed phrase' => [$any->withQuery('one "two three" four five'), false];
+        yield 'phrase with facets' => [$any->withQuery('"one two"')->withFacets(['category']), true];
+    }
+
+    #[DataProvider('tokenQueryProvider')]
+    public function testTokenQuerySelection(SearchParameters $parameters, bool $long): void
+    {
+        $logger = new InMemoryLogger();
+
+        $loupe = $this->createLoupe(Configuration::create()->withLogger($logger)->withFilterableAttributes(['category']));
+        $loupe->addDocuments([['id' => 1, 'title' => 'one two three four five six seven eight nine ten', 'category' => 'numbers']]);
+
+        $this->assertSame(1, $loupe->search($parameters)->getTotalHits());
+        $this->assertSame($long, str_contains($this->getSearchSql($logger), '_cte_terms'));
+    }
+
+    private function getSearchSql(InMemoryLogger $logger): string
+    {
         $searchSql = null;
 
         foreach ($logger->getRecords() as $record) {
             $sql = $record['context']['sql'] ?? null;
+
             if (\is_string($sql) && str_starts_with($sql, 'WITH ')) {
                 $searchSql = $sql;
             }
         }
 
         $this->assertNotNull($searchSql);
-        $this->assertStringNotContainsString('loupe_relevance(', $searchSql);
-        $this->assertStringNotContainsString('_cte_term_document_positions_', $searchSql);
-        $this->assertStringNotContainsString('._document', $searchSql);
-        $this->assertStringNotContainsString('ORDER BY', $searchSql);
+
+        return $searchSql;
     }
 
     public function testNumbersInListValuesAreSearchable(): void
@@ -4779,10 +5008,13 @@ final class SearchTest extends TestCase
 
         $result = $loupe->search(SearchParameters::create()->withFacets(['city', 'places']));
 
-        $this->assertSame([
-            'city' => ['Bergen' => 1, 'Oslo, Norway' => 2],
-            'places' => ['Bergen' => 2, 'Oslo, Norway' => 1],
-        ], $result->getFacetDistribution());
+        $this->assertSame(
+            [
+                'city' => ['Bergen' => 1, 'Oslo, Norway' => 2],
+                'places' => ['Bergen' => 2, 'Oslo, Norway' => 1],
+            ],
+            $result->getFacetDistribution(),
+        );
     }
 
     private function setupLoupeForFacetOnlySearch(Configuration|null $configuration = null): Loupe
